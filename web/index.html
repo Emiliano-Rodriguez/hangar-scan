@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hangar Scan</title>
+<style>
+  :root { --bg:#0f1216; --panel:#171b21; --line:#262c35; --text:#e6e9ee; --muted:#8b94a3; --accent:#4cc2ff; --ok:#3ecf8e; --bad:#ff5d5d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:360px 1fr; height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--line); overflow:auto; padding:16px; }
+  h1 { font-size:17px; margin:0 0 2px; } .sub { color:var(--muted); font-size:12px; margin-bottom:14px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:18px 0 8px; }
+  .drop { border:1px dashed #3a4350; border-radius:8px; padding:14px; text-align:center; color:var(--muted); cursor:pointer; }
+  .drop.hover { border-color:var(--accent); color:var(--text); }
+  button { background:#232a33; color:var(--text); border:1px solid #333c48; border-radius:6px; padding:6px 10px; cursor:pointer; font:inherit; }
+  button:hover { border-color:var(--accent); }
+  .job { border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:8px; cursor:pointer; }
+  .job.sel { border-color:var(--accent); }
+  .job .st { font-size:12px; color:var(--muted); }
+  .done { color:var(--ok); } .failed { color:var(--bad); } .running { color:var(--accent); }
+  table { width:100%; border-collapse:collapse; font-size:13px; } td { padding:3px 0; border-bottom:1px solid var(--line); } td:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+  pre { background:#0c0f13; border:1px solid var(--line); border-radius:6px; padding:8px; font-size:11px; max-height:220px; overflow:auto; white-space:pre-wrap; }
+  main { position:relative; }
+  #view { position:absolute; inset:0; }
+  #hud { position:absolute; left:12px; right:12px; bottom:12px; background:rgba(23,27,33,.92); border:1px solid var(--line); border-radius:8px; padding:8px 12px; display:flex; gap:12px; align-items:center; }
+  #hud input[type=range] { flex:1; }
+  #clock { font-variant-numeric:tabular-nums; min-width:150px; }
+  #layers { position:absolute; top:12px; right:12px; background:rgba(23,27,33,.92); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-size:13px; }
+  #layers label { display:block; }
+  #event { position:absolute; top:12px; left:12px; background:rgba(23,27,33,.92); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:12px; max-width:60%; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Hangar Scan</h1>
+  <div class="sub">Autonomous search and metrology scan of an unknown object. Upload an STL, then download the stitched PLY.</div>
+  <div id="drop" class="drop">Drop an object STL here, or click to choose<input id="file" type="file" accept=".stl" hidden></div>
+  <h2>Runs</h2>
+  <div id="jobs"></div>
+  <div id="detail"></div>
+</aside>
+<main>
+  <div id="view"></div>
+  <div id="event"></div>
+  <div id="layers">
+    <label><input type="checkbox" id="L_hangar" checked> Hangar (cutaway)</label>
+    <label><input type="checkbox" id="L_cloud" checked> Point cloud</label>
+    <label><input type="checkbox" id="L_paths" checked> Paths</label>
+    <label><input type="checkbox" id="L_fov" checked> Sensor FOV</label>
+    <label><input type="checkbox" id="L_targets" checked> Survey spheres</label>
+    <label style="margin-top:6px">Follow <select id="follow"><option value="">none</option></select></label>
+  </div>
+  <div id="hud">
+    <button id="play">▶</button>
+    <select id="speed"><option value="10">10×</option><option value="50">50×</option><option value="200" selected>200×</option><option value="1000">1000×</option></select>
+    <input id="time" type="range" min="0" max="1000" value="0">
+    <span id="clock">00:00:00</span>
+  </div>
+</main>
+<script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/", "three/examples/jsm/": "https://unpkg.com/three@0.160.0/examples/jsm/", "urdf-loader": "https://unpkg.com/urdf-loader@0.12.4/src/URDFLoader.js" } }</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import URDFLoader from 'urdf-loader';
+
+const $ = id => document.getElementById(id);
+let selected = null, replay = null, playing = false, simT = 0;
+
+// ---------------------------------------------------------------- upload + jobs
+const drop = $('drop'), file = $('file');
+drop.onclick = () => file.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('hover'); };
+drop.ondragleave = () => drop.classList.remove('hover');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('hover'); upload(e.dataTransfer.files[0]); };
+file.onchange = () => upload(file.files[0]);
+async function upload(f) {
+  if (!f) return;
+  const fd = new FormData(); fd.append('file', f);
+  drop.textContent = 'Uploading ' + f.name + ' ...';
+  const r = await fetch('api/jobs', { method: 'POST', body: fd });
+  const j = await r.json();
+  drop.textContent = 'Drop an object STL here, or click to choose';
+  selected = j.id; refresh();
+}
+const fmtT = s => { s = Math.max(0, Math.round(s)); return [s/3600|0, (s%3600)/60|0, s%60].map(v => String(v).padStart(2,'0')).join(':'); };
+const pct = v => v == null ? '–' : (100*v).toFixed(1) + ' %';
+
+async function refresh() {
+  const list = await (await fetch('api/jobs')).json();
+  $('jobs').innerHTML = list.length ? '' : '<div class="st">No runs yet.</div>';
+  for (const j of list) {
+    const d = document.createElement('div');
+    d.className = 'job' + (j.id === selected ? ' sel' : '');
+    d.innerHTML = `<div>${j.name || j.id}</div><div class="st"><span class="${j.state}">${j.state}</span> · ${j.id}</div>`;
+    d.onclick = () => { selected = j.id; replay = null; refresh(); };
+    $('jobs').appendChild(d);
+  }
+  if (!selected && list.length) selected = list[0].id;
+  if (selected) showJob(selected);
+}
+async function showJob(id) {
+  const j = await (await fetch('api/jobs/' + id)).json();
+  const r = j.report, s = r && r.score;
+  let h = `<h2>Run ${j.id}</h2>`;
+  if (j.state === 'queued') h += `<div class="st">Queued (position ${j.queue_position}).</div>`;
+  if (s) {
+    h += `<table>
+      <tr><td>Coverage within 3 mm</td><td>${pct(s.coverage_3mm)}</td></tr>
+      <tr><td>Coverage within 10 mm</td><td>${pct(s.coverage_10mm)}</td></tr>
+      <tr><td>Coverage within 100 mm</td><td>${pct(s.coverage_100mm)}</td></tr>
+      <tr><td>RMS point error</td><td>${s.rms_mm?.toFixed(2)} mm</td></tr>
+      <tr><td>Scanner pose error (RMS)</td><td>${s.pose_err_mm_rms?.toFixed(2)} mm</td></tr>
+      <tr><td>Simulated scan time</td><td>${fmtT(r.sim_time_s)}</td></tr>
+      <tr><td>TLS stations</td><td>${r.n_scans ?? '–'}</td></tr>
+      <tr><td>Points in PLY</td><td>${(r.points/1e6).toFixed(2)} M</td></tr>
+      <tr><td>Collisions</td><td>${s.collisions}</td></tr>
+    </table>
+    <p class="st">Scores are a self-check computed against the uploaded STL after the run; the autonomy never reads it.</p>
+    <p><a href="api/jobs/${id}/scan.ply" download>Download scan.ply</a>${r.ply_zst_mb ? ` · <a href="api/jobs/${id}/scan.ply.zst" download>scan.ply.zst</a> (${r.ply_zst_mb} MB, <code>zstd -d</code>)` : ''} · <a href="api/jobs/${id}/report.json" target="_blank">report.json</a></p>`;
+  }
+  h += `<pre>${(j.log || []).join('\n')}</pre>`;
+  $('detail').innerHTML = h;
+  if (j.state === 'done' && !replay) loadReplay(id);
+  if (j.state === 'queued' || j.state === 'running') setTimeout(() => selected === id && showJob(id), 3000);
+}
+
+// ---------------------------------------------------------------- 3D
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+$('view').appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0f1216);
+scene.up = new THREE.Vector3(0, 0, 1);
+const cam = new THREE.PerspectiveCamera(45, 1, 0.1, 2000); cam.up.set(0, 0, 1); cam.position.set(-70, -80, 55);
+const ctl = new OrbitControls(cam, renderer.domElement); ctl.target.set(0, 0, 4);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.0));
+const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(30, -40, 80); scene.add(sun);
+const groups = { hangar: new THREE.Group(), cloud: new THREE.Group(), paths: new THREE.Group(), fov: new THREE.Group(), targets: new THREE.Group(), robots: new THREE.Group(), col: new THREE.Group(), site: new THREE.Group() };
+Object.values(groups).forEach(g => scene.add(g));
+for (const k of ['hangar','cloud','paths','fov','targets']) $('L_' + k).onchange = e => groups[k].visible = e.target.checked;
+function resize() { const r = $('view').getBoundingClientRect(); renderer.setSize(r.width, r.height); cam.aspect = r.width / r.height; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+new STLLoader().load('hangar.stl', g => {
+  // cutaway: drop the roof and the near (south, -y) wall so the floor is visible
+  const p = g.attributes.position, keep = [];
+  for (let i = 0; i < p.count; i += 3) {
+    let roof = true, south = true;
+    for (let k = 0; k < 3; k++) { if (p.getZ(i + k) < 23.5) roof = false; if (p.getY(i + k) > -35.9) south = false; }
+    if (!roof && !south) for (let k = 0; k < 3; k++) keep.push(p.getX(i + k), p.getY(i + k), p.getZ(i + k));
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3)); geo.computeVertexNormals();
+  groups.hangar.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x6b7380, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })));
+});
+const grid = new THREE.GridHelper(80, 40, 0x2a313b, 0x1d232b); grid.rotation.x = Math.PI / 2; scene.add(grid);
+
+const robotColors = { spot1: 0xffb020, spot2: 0x3ecf8e, spot3: 0xb07cff, spot4: 0xff6fa8, crane: 0x4cc2ff };
+let cloudPts = null, cloudTags = null, robotMeshes = {}, fovMesh = {};
+
+async function loadReplay(id) {
+  for (const k of ['cloud','paths','fov','targets','robots','col']) groups[k].clear();
+  replay = await (await fetch('api/jobs/' + id + '/replay.json')).json();
+  await loadModels(); addSiteModels();
+  const buf = new Float32Array(await (await fetch('api/jobs/' + id + '/preview.bin')).arrayBuffer());
+  const n = buf.length / 4, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  cloudTags = new Float32Array(n);
+  const robotOfScan = replay.scans.map(s => s.robot);
+  for (let i = 0; i < n; i++) {
+    pos.set(buf.subarray(i * 4, i * 4 + 3), i * 3); cloudTags[i] = buf[i * 4 + 3];
+    const c = new THREE.Color(robotColors[robotOfScan[cloudTags[i]]] || 0xffffff);
+    const z = buf[i * 4 + 2]; c.multiplyScalar(0.55 + 0.45 * Math.min(1, z / 12));
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  cloudPts = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.04, vertexColors: true }));
+  groups.cloud.add(cloudPts);
+  g.computeBoundingBox(); const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3()).length();
+  ctl.target.copy(c); cam.position.set(c.x - 0.9 * sz - 4, c.y - 1.0 * sz - 4, c.z + 0.6 * sz + 3);
+  // planned (dashed) and executed (solid) paths
+  for (const [rid, r] of Object.entries(replay.robots)) {
+    const color = robotColors[rid] || 0xffffff;
+    const ex = r.path.map(p => new THREE.Vector3(p[1], p[2], (p[3] || 0) + 0.05));
+    groups.paths.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ex), new THREE.LineBasicMaterial({ color })));
+    for (const pl of r.planned) {
+      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pl.map(p => new THREE.Vector3(p[0], p[1], p[2] + 0.1))), new THREE.LineDashedMaterial({ color, dashSize: 0.6, gapSize: 0.4, opacity: 0.6, transparent: true }));
+      l.computeLineDistances(); groups.paths.add(l);
+    }
+    const m = makeRobot(rid, r.kind, color); robotMeshes[rid] = m; groups.robots.add(m);
+    if (![...$('follow').options].some(o => o.value === rid)) $('follow').add(new Option(rid, rid));
+  }
+  const sg = new THREE.SphereGeometry(0.25, 12, 8), sm = new THREE.MeshBasicMaterial({ color: 0xf5f5f5 });
+  for (const t of replay.targets) { const s = new THREE.Mesh(sg, sm); s.position.set(...t); groups.targets.add(s); }
+  for (const c of replay.collisions) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.8, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: .6 })); s.position.set(...c.pos); s.userData.t = c.t; groups.col.add(s); }
+  $('time').max = Math.ceil(replay.t_end); simT = replay.t_end; $('time').value = simT; update();
+}
+
+// Real product models (rule 16). Spot: Boston Dynamics' URDF (rai-opensource/spot_description,
+// MIT). FARO Focus, Livox Avia and the crane mast: URDFs built to datasheet dimensions
+// (tools/make_models.py). Joints move: Spot trots and sits, the scanner pans and its mirror
+// spins while recording, the mast telescopes.
+const MODELS = {};
+const objLoader = new OBJLoader();
+const SPOT_YELLOW = new THREE.MeshStandardMaterial({ color: 0xf2c12e, roughness: .55 });
+const SPOT_DARK = new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: .7 });
+function loadURDF(url) {
+  return new Promise((res, rej) => {
+    const l = new URDFLoader();
+    l.loadMeshCb = (path, manager, done) => objLoader.load(path, obj => {
+      const geos = []; obj.traverse(c => { if (c.isMesh) { const g = c.geometry.clone(); g.deleteAttribute('uv'); g.deleteAttribute('color'); if (!g.attributes.normal) g.computeVertexNormals(); geos.push(g); } });
+      const m = new THREE.Mesh(geos.length > 1 ? mergeGeometries(geos) : geos[0]);
+      if (path.includes('/spot/')) m.material = /(hip|lleg)/.test(path) ? SPOT_DARK : SPOT_YELLOW;
+      done(m);
+    }, undefined, e => done(null, e));
+    l.load(url, r => {
+      r.traverse(c => { if (c.isMesh && c.material && !path_is_spot(url)) c.material = new THREE.MeshStandardMaterial({ color: c.material.color, roughness: .6, metalness: .1 }); });
+      res(r);
+    }, undefined, rej);
+  });
+}
+const path_is_spot = u => u.includes('/spot/');
+async function loadModels() {
+  if (MODELS.ready) return MODELS.ready;
+  MODELS.ready = Promise.all(['spot', 'faro_focus', 'livox_avia', 'crane_mast'].map(n => loadURDF(`web/models/${n}/${n}.urdf`).then(r => MODELS[n] = r)));
+  return MODELS.ready;
+}
+// Spot leg kinematics (from the URDF): hip-to-knee 0.32 m, knee-to-foot 0.3365 m + foot radius
+const L1 = 0.32, L2 = 0.3365, FOOT = 0.035, STAND_Z = 0.52, SIT_Z = 0.13, MOUNT_Z = 0.53;
+function legIK(x, h) {
+  // foot at x (forward) and h below the hip; returns [hy, kn]
+  const xp = -x, r2 = xp * xp + h * h;
+  const c = Math.max(-1, Math.min(1, (r2 - L1 * L1 - L2 * L2) / (2 * L1 * L2)));
+  const kn = -Math.acos(c);
+  return [Math.atan2(xp, h) - Math.atan2(L2 * Math.sin(kn), L1 + L2 * Math.cos(kn)), kn];
+}
+function poseSpot(robot, bodyZ, gaitPhase, moving) {
+  const legs = { fl: [0, 1], fr: [Math.PI, 1], hl: [Math.PI, -1], hr: [0, -1] };   // trot: diagonal pairs
+  for (const [leg, [ph]] of Object.entries(legs)) {
+    let x = 0, lift = 0;
+    if (moving) { const q = gaitPhase + ph; x = 0.12 * Math.sin(q); lift = Math.max(0, Math.cos(q)) * 0.08; }
+    const [hy, kn] = legIK(x, bodyZ - FOOT - lift);
+    robot.setJointValue(`${leg}_hx`, 0); robot.setJointValue(`${leg}_hy`, hy); robot.setJointValue(`${leg}_kn`, kn);
+  }
+}
+function makeRobot(rid, kind, color) {
+  const g = new THREE.Group();
+  if (kind === 'spot') {
+    const spot = MODELS.spot.clone(true), faro = MODELS.faro_focus.clone(true);
+    faro.position.set(-0.08, 0, MOUNT_Z);
+    // Trek mount post between Spot's back and the scanner
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, MOUNT_Z - 0.2, 20), SPOT_DARK); post.rotation.x = Math.PI / 2; post.position.set(-0.08, 0, 0.08 + (MOUNT_Z - 0.2) / 2);
+    spot.add(post); spot.add(faro);
+    g.add(spot); g.userData = { spot, faro, gait: 0, last: null };
+    // colour tag so the robot matches its path line
+    const tag = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.012, 8, 32), new THREE.MeshBasicMaterial({ color })); tag.position.set(-0.08, 0, MOUNT_Z - 0.14); spot.add(tag);
+  } else {
+    const mast = MODELS.crane_mast.clone(true), faro = MODELS.faro_focus.clone(true);
+    faro.rotation.x = Math.PI; faro.position.z = -0.13;
+    mast.links.head_mount.add(faro);
+    g.add(mast); g.userData = { mast, faro };
+    const tag = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.04, 8, 32), new THREE.MeshBasicMaterial({ color })); tag.position.z = 0.5; mast.add(tag);
+  }
+  return g;
+}
+function addSiteModels() {
+  groups.site.clear();
+  for (const l of replay.lidars || []) {
+    const a = MODELS.livox_avia.clone(true), d = new THREE.Vector3(...l.aim).sub(new THREE.Vector3(...l.pos));
+    a.position.set(...l.pos); a.rotation.order = 'ZYX'; a.rotation.z = Math.atan2(d.y, d.x); a.rotation.y = Math.atan2(-d.z, Math.hypot(d.x, d.y));
+    a.scale.setScalar(4); groups.site.add(a);   // drawn 4x so a 9 cm sensor is visible from across the hangar
+  }
+  for (const d of replay.docks || []) {
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.0, 0.04), new THREE.MeshStandardMaterial({ color: 0x3a3f47 }));
+    pad.position.set(d[0], d[1], 0.02); groups.site.add(pad);
+  }
+}
+const MAST_TOP = 20.7, MAST_RETRACTED = 2.1 + 8 * 0.02, MAST_STAGES = 8, MAST_STROKE = 2.1 - 0.15;
+function poseMast(mast, tipZ) {
+  const ext = Math.max(0, Math.min(MAST_STAGES * MAST_STROKE, (MAST_TOP - tipZ - 0.13) - MAST_RETRACTED));
+  for (let i = 1; i <= MAST_STAGES; i++) mast.setJointValue(`stage${i}`, ext / MAST_STAGES);
+}
+function poseAt(path, t) {
+  let lo = 0, hi = path.length - 1;
+  if (t <= path[0][0]) return path[0]; if (t >= path[hi][0]) return path[hi];
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (path[m][0] <= t) lo = m; else hi = m; }
+  const a = path[lo], b = path[hi], f = (t - a[0]) / Math.max(1e-9, b[0] - a[0]);
+  return a.map((v, i) => v + (b[i] - v) * f);
+}
+function frustum(s, color) {
+  // the scanned azimuth/elevation window, drawn out to 6 m
+  const R = new THREE.Matrix4().set(...s.R[0], 0, ...s.R[1], 0, ...s.R[2], 0, 0, 0, 0, 1);
+  const pts = [], L = 6, N = 16;
+  const dir = (a, e) => new THREE.Vector3(Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)).applyMatrix4(R).multiplyScalar(L);
+  const [a0, a1] = s.az, [e0, e1] = s.el, o = new THREE.Vector3(...s.pos);
+  for (let i = 0; i <= N; i++) { const a = a0 + (a1 - a0) * i / N; pts.push(o.clone(), o.clone().add(dir(a, e0)), o.clone().add(dir(a, e0)), o.clone().add(dir(a, e1)), o.clone().add(dir(a, e1)), o.clone()); }
+  const g = new THREE.BufferGeometry().setFromPoints(pts);
+  return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.35 }));
+}
+function update() {
+  if (!replay) return;
+  $('clock').textContent = fmtT(simT) + ' / ' + fmtT(replay.t_end);
+  const done = replay.scans.filter(s => s.t_end <= simT).length;
+  if (cloudPts) {
+    // reveal points of scans that have finished
+    let k = 0; const idx = [];
+    cloudPts.geometry.setDrawRange(0, cloudTags.length);
+    const vis = cloudPts.geometry.getAttribute('color');
+    cloudPts.material.opacity = 1;
+    cloudPts.visible = done > 0;
+    if (!cloudPts.userData.sorted) {
+      // sort points by scan index once, so a draw range reveals them in scan order
+      const n = cloudTags.length, order = Array.from({ length: n }, (_, i) => i).sort((a, b) => cloudTags[a] - cloudTags[b]);
+      const P = cloudPts.geometry.getAttribute('position'), C = vis;
+      const P2 = new Float32Array(n * 3), C2 = new Float32Array(n * 3), T2 = new Float32Array(n);
+      order.forEach((o, i) => { P2.set(P.array.subarray(o*3, o*3+3), i*3); C2.set(C.array.subarray(o*3, o*3+3), i*3); T2[i] = cloudTags[o]; });
+      P.array.set(P2); C.array.set(C2); cloudTags = T2; P.needsUpdate = C.needsUpdate = true; cloudPts.userData.sorted = true;
+    }
+    let lo = 0, hi = cloudTags.length; while (lo < hi) { const m = (lo + hi) >> 1; if (cloudTags[m] < done) lo = m + 1; else hi = m; }
+    cloudPts.geometry.setDrawRange(0, lo);
+  }
+  groups.fov.clear();
+  for (const [rid, r] of Object.entries(replay.robots)) {
+    const p = poseAt(r.path, simT), m = robotMeshes[rid];
+    const s = replay.scans.find(s => s.robot === rid && simT >= s.t_end - s.duration && simT <= s.t_end);
+    const u = m.userData;
+    if (r.kind === 'spot') {
+      const q = poseAt(r.path, simT + 0.5), speed = Math.hypot(q[1] - p[1], q[2] - p[2]) / 0.5;
+      const sit = s && s.pos[2] < 0.85;
+      const bodyZ = sit ? SIT_Z : STAND_Z;
+      u.gait = (u.gait + (speed > 0.05 ? Math.max(0, simT - (u.lastT ?? simT)) * 2 * Math.PI * 1.6 : 0)) % (2 * Math.PI * 1000);
+      u.lastT = simT;
+      m.position.set(p[1], p[2], bodyZ); m.rotation.z = p[4];
+      poseSpot(u.spot, bodyZ, u.gait, speed > 0.05);
+    } else {
+      m.position.set(p[1], p[2], MAST_TOP); poseMast(u.mast, p[3]);
+    }
+    if (s) {
+      const f = (simT - (s.t_end - s.duration)) / s.duration;
+      u.faro.setJointValue('pan', (s.az[0] + (s.az[1] - s.az[0]) * f));
+      u.faro.setJointValue('spin', simT * 40);
+      groups.fov.add(frustum(s, robotColors[rid]));
+    }
+  }
+  const fr = robotMeshes[$('follow').value];
+  if (fr) {
+    // keep the camera's offset from the target, move both with the robot
+    const tgt = fr.position.clone(); if (fr.userData.mast) tgt.z = poseAt(replay.robots[$('follow').value].path, simT)[3];
+    const off = cam.position.clone().sub(ctl.target); ctl.target.copy(tgt); cam.position.copy(tgt).add(off);
+  }
+  groups.col.children.forEach(c => c.visible = simT >= c.userData.t);
+  const ev = replay.events.filter(e => e.t <= simT).pop();
+  $('event').textContent = ev ? `${fmtT(ev.t)} · ${ev.who}: ${ev.msg}` : 'Search: catwalk lidars';
+}
+$('time').oninput = e => { simT = +e.target.value; update(); };
+$('follow').onchange = () => { const m = robotMeshes[$('follow').value]; if (!m) return; const off = new THREE.Vector3(-4, -5, 3); cam.position.copy(ctl.target.copy(m.position)).add(off); update(); };
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? '❚❚' : '▶'; if (playing && replay && simT >= replay.t_end) simT = 0; };
+let last = performance.now();
+function loop(now) {
+  const dt = (now - last) / 1000; last = now;
+  if (playing && replay) { simT = Math.min(replay.t_end, simT + dt * +$('speed').value); $('time').value = simT; update(); if (simT >= replay.t_end) { playing = false; $('play').textContent = '▶'; } }
+  ctl.update(); renderer.render(scene, cam); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+refresh();
+</script>
+</body>
+</html>

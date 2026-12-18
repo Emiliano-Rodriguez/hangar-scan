@@ -1,0 +1,9 @@
+numpy
+scipy
+open3d==0.20.0
+trimesh>=4
+rtree
+pyyaml
+fastapi
+uvicorn
+python-multipart

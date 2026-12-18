@@ -1,0 +1,67 @@
+# System layout and platform specs. Positions are in the hangar world frame (metres).
+# The hangar STL is centred on x, y; the floor is z = 0.
+
+hangar:
+  floor_x: [-40.0, 40.0]
+  floor_y: [-36.0, 36.0]
+  catwalk_z: [6.0, 12.0]          # inner-wall catwalks (from the hangar STL)
+  crane:
+    runway_z: 20.9
+    bridge_bottom_z: 21.5
+    bridge_x_range: [-36.0, 36.0] # bridge travel along x
+    trolley_y_range: [-33.0, 33.0]
+
+search_lidars:                     # Livox Avia on catwalk railings, aimed 40 % of the way to the centre
+  # (pitch ~24 deg down: the 77 deg vertical FOV then sees from 6 m below the mount to the centre)
+  sensor: livox_avia
+  mounts:
+    - {id: avia_ne, pos: [37.6,  33.6, 12.4], aim: [15.0, 13.4, 0]}
+    - {id: avia_nw, pos: [-37.6, 33.6, 12.4], aim: [-15.0, 13.4, 0]}
+    - {id: avia_se, pos: [37.6, -33.6, 12.4], aim: [15.0, -13.4, 0]}
+    - {id: avia_sw, pos: [-37.6, -33.6, 12.4], aim: [-15.0, -13.4, 0]}
+
+robots:
+  spot:
+    make: Boston Dynamics
+    model: Spot + FARO Trek + FARO Focus Premium Max
+    count: 2                       # 4 tested: +1.3 % coverage on the 787 for ~$357k more
+    docks:                         # Spot Dock positions, one per robot, on opposite corners
+      - [-30.0, -33.0]
+      - [30.0, 33.0]
+      - [30.0, -33.0]              # extra docks used only with --spots 4
+      - [-30.0, 33.0]
+    speed_mps: 1.0                 # datasheet max 1.6 m/s; 1.0 used around an aircraft
+    yaw_rate_dps: 60
+    body_length_m: 1.1
+    body_width_m: 0.5
+    body_height_m: 0.61
+    scanner_height_m: 1.05         # FARO Trek mount: scanner optical centre above the floor
+    scanner_height_sit_m: 0.65     # same, with Spot in its sit pose (views under wings, bellies, stands)
+    clearance_m: 0.6               # planner keep-out from any sensed obstacle
+    battery_runtime_min: 90
+    charge_time_min: 60
+    stand_settle_s: 5
+  crane_mast:
+    make: existing hangar crane + telescopic mast
+    model: rigid telescopic mast on the crane trolley, FARO Focus Premium Max inverted at its tip
+    bridge_speed_mps: 0.5
+    trolley_speed_mps: 0.33
+    mast_speed_mps: 0.15
+    min_tip_z: 3.0
+    max_tip_z: 18.5               # the hangar STL's hook block ends at 19.5 m
+    clearance_m: 1.5
+    settle_s: 15                   # sway damping before a scan
+
+survey_targets:
+  wall_heights_m: [1.6, 6.9, 12.9] # on the wall and on both catwalk railings
+  spacing_m: 6.0
+  inset_m: [0.3, 1.9, 1.9]         # from the inner wall face (catwalk railings stand out 1.58 m)
+
+planner:
+  output_spacing_m: 0.004          # target point spacing on the object surface
+  voxel_m: 0.20                    # coarse surfel / done-map size
+  max_rounds: 8
+  stations_per_round_per_robot: 3
+  min_gain_m2: 0.5
+  scan_range_m: [1.0, 22.0]
+  max_incidence_deg: 70

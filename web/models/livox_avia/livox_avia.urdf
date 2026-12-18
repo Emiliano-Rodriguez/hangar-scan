@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<!-- Livox Avia, modelled to the datasheet envelope (91 x 61.2 x 64.8 mm) on a rail clamp. -->
+<robot name="livox_avia">
+  <link name="clamp">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/clamp.obj"/></geometry>
+      <material name="clamp_m"><color rgba="0.27 0.29 0.31 1"/></material>
+    </visual>
+  </link>
+  <link name="body">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/body.obj"/></geometry>
+      <material name="body_m"><color rgba="0.12 0.13 0.14 1"/></material>
+    </visual>
+  </link>
+  <link name="window">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/window.obj"/></geometry>
+      <material name="window_m"><color rgba="0.1 0.18 0.3 1"/></material>
+    </visual>
+  </link>
+  <joint name="tilt" type="fixed">
+    <parent link="clamp"/>
+    <child link="body"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+  <joint name="window_fix" type="fixed">
+    <parent link="body"/>
+    <child link="window"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+</robot>

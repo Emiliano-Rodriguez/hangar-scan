@@ -1,0 +1,239 @@
+<?xml version="1.0"?>
+<!-- Boston Dynamics Spot, from rai-opensource/spot_description (MIT, see LICENSE):
+     spot_simple.urdf.xacro flattened to plain URDF, visual meshes only. -->
+<robot name="spot">
+  <link name="body">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/body.obj" />
+      </geometry>
+      <material name="body">
+        <color rgba="1 0.8431 0 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="body_inertia">
+    </link>
+  <joint name="body_inertia_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="body" />
+    <child link="body_inertia" />
+  </joint>
+  <link name="fl_hip">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/fl_hip.obj" />
+      </geometry>
+      <material name="fl_hip">
+        <color rgba="0.2 0.2 0.2 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="fl_hx" type="revolute">
+    <origin xyz="0.29785 0.05500 0.00000" rpy="0 0 0" />
+    <axis xyz="1 0 0" />
+    <parent link="body" />
+    <child link="fl_hip" />
+    <limit effort="1000" velocity="1000.00" lower="-0.78539816339744827899" upper="0.78539816339744827899" />
+  </joint>
+  <link name="fl_uleg">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/fl_uleg.obj" />
+      </geometry>
+      <material name="fl_uleg">
+        <color rgba="1 0.8431 0 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="fl_hy" type="revolute">
+    <origin xyz="0.0 0.11080 0.0" rpy="0 0 0" />
+    <axis xyz="0 1      0" />
+    <parent link="fl_hip" />
+    <child link="fl_uleg" />
+    <limit effort="1000" velocity="1000.00" lower="-0.89884456477707963539" upper="2.2951079663725435509" />
+  </joint>
+  <link name="fl_lleg">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/fl_lleg.obj" />
+      </geometry>
+      <material name="fl_lleg">
+        <color rgba="0.2 0.2 0.2 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="fl_kn" type="revolute">
+    <origin xyz="0.025 0.000 -0.3200" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <parent link="fl_uleg" />
+    <child link="fl_lleg" />
+    <limit effort="1000" velocity="1000.00" lower="-2.7929" upper="-0.254402" />
+  </joint>
+  <link name="fr_hip">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/fr_hip.obj" />
+      </geometry>
+      <material name="fr_hip">
+        <color rgba="0.2 0.2 0.2 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="fr_hx" type="revolute">
+    <origin xyz="0.29785 -0.05500 0.00000" rpy="0 0 0" />
+    <axis xyz="1 0 0" />
+    <parent link="body" />
+    <child link="fr_hip" />
+    <limit effort="1000" velocity="1000.00" lower="-0.78539816339744827899" upper="0.78539816339744827899" />
+  </joint>
+  <link name="fr_uleg">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/fr_uleg.obj" />
+      </geometry>
+      <material name="fr_uleg">
+        <color rgba="1 0.8431 0 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="fr_hy" type="revolute">
+    <origin xyz="0.0 -0.11080 0.0" rpy="0 0 0" />
+    <axis xyz="0  1      0" />
+    <parent link="fr_hip" />
+    <child link="fr_uleg" />
+    <limit effort="1000" velocity="1000.00" lower="-0.898845" upper="2.24363" />
+  </joint>
+  <link name="fr_lleg">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/fr_lleg.obj" />
+      </geometry>
+      <material name="fr_lleg">
+        <color rgba="0.2 0.2 0.2 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="fr_kn" type="revolute">
+    <origin xyz="0.025 0.000 -0.3200" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <parent link="fr_uleg" />
+    <child link="fr_lleg" />
+    <limit effort="1000" velocity="1000.00" lower="-2.7929" upper="-0.255648" />
+  </joint>
+  <link name="hl_hip">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/hl_hip.obj" />
+      </geometry>
+      <material name="hl_hip">
+        <color rgba="0.2 0.2 0.2 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="hl_hx" type="revolute">
+    <origin xyz="-0.29785 0.05500 0.00000" rpy="0 0 0" />
+    <axis xyz="1 0 0" />
+    <parent link="body" />
+    <child link="hl_hip" />
+    <limit effort="1000" velocity="1000.00" lower="-0.78539816339744827899" upper="0.78539816339744827899" />
+  </joint>
+  <link name="hl_uleg">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/hl_uleg.obj" />
+      </geometry>
+      <material name="hl_uleg">
+        <color rgba="1 0.8431 0 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="hl_hy" type="revolute">
+    <origin xyz="0.0 0.11080 0.0" rpy="0 0 0" />
+    <axis xyz="0 1      0" />
+    <parent link="hl_hip" />
+    <child link="hl_uleg" />
+    <limit effort="1000" velocity="1000.00" lower="-0.89884456477707963539" upper="2.2951079663725435509" />
+  </joint>
+  <link name="hl_lleg">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/hl_lleg.obj" />
+      </geometry>
+      <material name="hl_lleg">
+        <color rgba="0.2 0.2 0.2 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="hl_kn" type="revolute">
+    <origin xyz="0.025 0.000 -0.3200" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <parent link="hl_uleg" />
+    <child link="hl_lleg" />
+    <limit effort="1000" velocity="1000.00" lower="-2.7929" upper="-0.247067" />
+  </joint>
+  <link name="hr_hip">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/hr_hip.obj" />
+      </geometry>
+      <material name="hr_hip">
+        <color rgba="0.2 0.2 0.2 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="hr_hx" type="revolute">
+    <origin xyz="-0.29785 -0.05500 0.00000" rpy="0 0 0" />
+    <axis xyz="1 0 0" />
+    <parent link="body" />
+    <child link="hr_hip" />
+    <limit effort="1000" velocity="1000.00" lower="-0.78539816339744827899" upper="0.78539816339744827899" />
+  </joint>
+  <link name="hr_uleg">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/hr_uleg.obj" />
+      </geometry>
+      <material name="hr_uleg">
+        <color rgba="1 0.8431 0 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="hr_hy" type="revolute">
+    <origin xyz="0.0 -0.11080 0.0" rpy="0 0 0" />
+    <axis xyz="0  1      0" />
+    <parent link="hr_hip" />
+    <child link="hr_uleg" />
+    <limit effort="1000" velocity="1000.00" lower="-0.89884456477707963539" upper="2.2951079663725435509" />
+  </joint>
+  <link name="hr_lleg">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/hr_lleg.obj" />
+      </geometry>
+      <material name="hr_lleg">
+        <color rgba="0.2 0.2 0.2 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="hr_kn" type="revolute">
+    <origin xyz="0.025 0.000 -0.3200" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <parent link="hr_uleg" />
+    <child link="hr_lleg" />
+    <limit effort="1000" velocity="1000.00" lower="-2.7929" upper="-0.248282" />
+  </joint>
+</robot>

@@ -1,0 +1,80 @@
+# Perception sensors used by the system.
+# "datasheet" values are the manufacturer's published numbers.
+# "sim" values are what the simulator actually uses. They are deliberately worse than the
+# best-case datasheet values (rule: realistic tolerances, not best case).
+#
+# Perception sensor count (rule 4, max 20):
+#   4 x Livox Avia (fixed, catwalks)            = 4
+#   2 x FARO Focus Premium Max (on Spot)        = 2
+#   2 x Boston Dynamics Spot (built-in stereo)  = 2   (one product = one sensor)
+#   1 x FARO Focus Premium Max (crane mast)     = 1
+#   total                                       = 9
+# Survey targets (FARO 145 mm spheres) are not perception sensors.
+
+sensors:
+  livox_avia:
+    make: Livox
+    model: Avia
+    role: search (finds the object, coarse shape, free-space map)
+    datasheet: https://www.livoxtech.com/avia/specs
+    datasheet_values:
+      fov_deg: [70.4, 77.2]          # horizontal x vertical, non-repetitive circular pattern
+      range_m: {at_10pct: 190, at_80pct: 450}
+      range_precision_m: 0.02        # 1 sigma @ 20 m
+      angular_accuracy_deg: 0.05
+      point_rate_hz: 240000
+      weight_kg: 0.498
+    sim:
+      fov_deg: [70.4, 77.2]
+      max_range_m: 150
+      min_range_m: 1.0
+      range_sigma_m: 0.03            # worse than datasheet (matte, long range)
+      angle_sigma_deg: 0.05
+      point_rate_hz: 240000
+      integration_s: 3.0             # non-repetitive pattern integrated while static
+
+  faro_focus_premium_max:
+    make: FARO
+    model: Focus Premium Max
+    role: metrology scan (all object points in the PLY come from this sensor)
+    datasheet: https://www.faro.com/en/Products/Hardware/Focus-Premium-Laser-Scanner
+    datasheet_values:
+      fov_deg: [360, 300]            # horizontal x vertical
+      range_m: [0.5, 400]
+      ranging_error_m: 0.001         # +/- 1 mm
+      ranging_noise_m_at_10m: 0.0003 # raw, 90 % reflectance
+      angular_accuracy_arcsec: 19
+      compensator_accuracy_arcsec: 19
+      max_point_rate_hz: 2000000
+      angular_steps_deg: {"1/1": 0.009, "1/2": 0.018, "1/4": 0.035, "1/5": 0.044, "1/8": 0.070, "1/10": 0.088}
+      weight_kg: 4.4
+      battery_h: 4.5
+    sim:
+      min_range_m: 0.6
+      max_range_m: 60.0              # we only use it well inside its range for mm accuracy
+      range_sigma_m: 0.0010          # the +/-1 mm ranging error used as 1 sigma (pessimistic)
+      range_sigma_per_m: 0.00002
+      per_scan_range_bias_m: 0.0003  # 1 sigma, constant within one scan
+      angle_sigma_arcsec: 19         # per axis
+      max_incidence_deg: 82          # matte surface: no return past this grazing angle
+      effective_point_rate_hz: 500000  # 976k pts/s at quality 2x, minus overheads
+      scan_overhead_s: 25            # spin-up, compensator settle, target search
+      angular_steps_deg: [0.009, 0.018, 0.035, 0.044, 0.070, 0.088]
+      target_center_sigma_m: 0.0006  # sphere-centre fit, 145 mm sphere, < 40 m
+      target_max_range_m: 45
+
+  bd_spot_stereo:
+    make: Boston Dynamics
+    model: Spot (5 built-in stereo pairs)
+    role: navigation and obstacle avoidance only; no points enter the PLY
+    datasheet: https://bostondynamics.com/products/spot/
+    sim:
+      odometry_sigma_xy_m: 0.05      # GraphNav localisation on a featureless hangar floor
+      odometry_sigma_yaw_deg: 1.0
+
+survey_targets:
+  make: FARO
+  model: 145 mm reference sphere on magnetic wall/rail mount
+  datasheet: https://www.faro.com/en/Products/Hardware/Focus-Laser-Scanners
+  survey_instrument: Leica TS16 1" total station (one-off survey at install, not used in runs)
+  survey_sigma_m: 0.0005

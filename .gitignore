@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+out/
+jobs/
+data/*.stl
+data/*.ply
+data/*.pdf
+*.pyc
+data/tests/layout_787_*.stl
+*.zst
+.env

@@ -1,0 +1,147 @@
+<?xml version="1.0"?>
+<!-- Telescopic mast under the crane trolley (Clark-series style, 9 sections, 8 prismatic stages). The FARO Focus hangs inverted from head_mount. -->
+<robot name="crane_mast">
+  <link name="carriage">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/carriage.obj"/></geometry>
+      <material name="carriage_m"><color rgba="0.9 0.7 0.16 1"/></material>
+    </visual>
+  </link>
+  <link name="tube0">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/tube0.obj"/></geometry>
+      <material name="tube0_m"><color rgba="0.8 0.81 0.83 1"/></material>
+    </visual>
+  </link>
+  <joint name="stage0" type="fixed">
+    <parent link="carriage"/>
+    <child link="tube0"/>
+    <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+  </joint>
+  <link name="tube1">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/tube1.obj"/></geometry>
+      <material name="tube1_m"><color rgba="0.8 0.81 0.83 1"/></material>
+    </visual>
+  </link>
+  <joint name="stage1" type="prismatic">
+    <parent link="tube0"/>
+    <child link="tube1"/>
+    <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="0" upper="1.9500000000000002" effort="100" velocity="1"/>
+  </joint>
+  <link name="tube2">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/tube2.obj"/></geometry>
+      <material name="tube2_m"><color rgba="0.8 0.81 0.83 1"/></material>
+    </visual>
+  </link>
+  <joint name="stage2" type="prismatic">
+    <parent link="tube1"/>
+    <child link="tube2"/>
+    <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="0" upper="1.9500000000000002" effort="100" velocity="1"/>
+  </joint>
+  <link name="tube3">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/tube3.obj"/></geometry>
+      <material name="tube3_m"><color rgba="0.8 0.81 0.83 1"/></material>
+    </visual>
+  </link>
+  <joint name="stage3" type="prismatic">
+    <parent link="tube2"/>
+    <child link="tube3"/>
+    <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="0" upper="1.9500000000000002" effort="100" velocity="1"/>
+  </joint>
+  <link name="tube4">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/tube4.obj"/></geometry>
+      <material name="tube4_m"><color rgba="0.8 0.81 0.83 1"/></material>
+    </visual>
+  </link>
+  <joint name="stage4" type="prismatic">
+    <parent link="tube3"/>
+    <child link="tube4"/>
+    <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="0" upper="1.9500000000000002" effort="100" velocity="1"/>
+  </joint>
+  <link name="tube5">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/tube5.obj"/></geometry>
+      <material name="tube5_m"><color rgba="0.8 0.81 0.83 1"/></material>
+    </visual>
+  </link>
+  <joint name="stage5" type="prismatic">
+    <parent link="tube4"/>
+    <child link="tube5"/>
+    <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="0" upper="1.9500000000000002" effort="100" velocity="1"/>
+  </joint>
+  <link name="tube6">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/tube6.obj"/></geometry>
+      <material name="tube6_m"><color rgba="0.8 0.81 0.83 1"/></material>
+    </visual>
+  </link>
+  <joint name="stage6" type="prismatic">
+    <parent link="tube5"/>
+    <child link="tube6"/>
+    <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="0" upper="1.9500000000000002" effort="100" velocity="1"/>
+  </joint>
+  <link name="tube7">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/tube7.obj"/></geometry>
+      <material name="tube7_m"><color rgba="0.8 0.81 0.83 1"/></material>
+    </visual>
+  </link>
+  <joint name="stage7" type="prismatic">
+    <parent link="tube6"/>
+    <child link="tube7"/>
+    <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="0" upper="1.9500000000000002" effort="100" velocity="1"/>
+  </joint>
+  <link name="tube8">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/tube8.obj"/></geometry>
+      <material name="tube8_m"><color rgba="0.8 0.81 0.83 1"/></material>
+    </visual>
+  </link>
+  <joint name="stage8" type="prismatic">
+    <parent link="tube7"/>
+    <child link="tube8"/>
+    <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="0" upper="1.9500000000000002" effort="100" velocity="1"/>
+  </joint>
+  <link name="head_mount">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/head_mount.obj"/></geometry>
+      <material name="head_mount_m"><color rgba="0.24 0.25 0.27 1"/></material>
+    </visual>
+  </link>
+  <joint name="tip" type="fixed">
+    <parent link="tube8"/>
+    <child link="head_mount"/>
+    <origin xyz="0 0 -2.1" rpy="0 0 0"/>
+  </joint>
+</robot>
