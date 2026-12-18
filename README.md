@@ -5,6 +5,14 @@ it can reach, and outputs one stitched point cloud (PLY) in the hangar frame. Ev
 simulation. Every robot and sensor is a real commercial product with its real specifications, and
 the noise is set worse than the datasheet's best case.
 
+## Demo
+
+https://github.com/user-attachments/assets/682dcc72-33aa-4e7f-99dd-689323e940ba
+
+The web app replaying the 787 run at 100×: the catwalk lidars find the aircraft, then two Spots and the
+crane mast scan it (96.9% of the surface within 3 mm, 1.04 h simulated, 0 collisions). The same clip is in
+`docs/demo.mp4`.
+
 ## The hard boundary: no object STL in autonomy
 
 ```
@@ -123,8 +131,10 @@ Layout tests are built by `tools/make_test_objects.py`. All runs above have 0 co
 | Source code | this repository |
 | Web app: upload an STL, download the PLY | `server/` + `web/`, Docker image from `Dockerfile` (port 8150) |
 | Stitched point cloud | `scan.ply` per run: x, y, z float32 in metres (hangar frame, 0.1 mm grid) and a `sensor` byte; `scan.ply.zst` is the same file compressed |
+| Public link | `tools/public_link.sh on` / `off` / `status`: a Cloudflare tunnel to the running app, on only when needed |
+| Demo video | top of this README, and `docs/demo.mp4`; `tools/record_demo.py` re-records it (needs `playwright` and Chrome) |
 | Collision detection and log | `sim_log.json` per run (`collisions`, `min_robot_separation_m`), summarised in `report.json` |
 
 ## Status
 
-MVP. Still to do: the public 120-hour link, a demo video, and possibly an under-vehicle sensor for low-clearance undersides.
+MVP, with the demo video and an on/off public link. Still open: possibly an under-vehicle sensor for low-clearance undersides.
