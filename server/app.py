@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,17 @@ app = FastAPI(title="Hangar Scan")
 app.mount("/web", StaticFiles(directory=os.path.join(ROOT, "web")), name="web")
 _lock = threading.Lock()
 _queue: list[str] = []
+# Limits for when the app is reachable from the internet (tools/public_link.sh)
+MAX_UPLOAD_MB = int(os.environ.get("HANGARSCAN_MAX_UPLOAD_MB", 100))
+MAX_QUEUE = int(os.environ.get("HANGARSCAN_MAX_QUEUE", 3))
+MIN_FREE_GB = float(os.environ.get("HANGARSCAN_MIN_FREE_GB", 50))
+JID = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9a-z]+$")
+
+
+def _jid(jid):
+    if not JID.match(jid) or not os.path.isdir(os.path.join(JOBS, jid)):
+        raise HTTPException(404)
+    return jid
 
 
 def _status(jid):
@@ -78,11 +90,22 @@ def health():
 async def submit(file: UploadFile = File(...)):
     if not file.filename.lower().endswith(".stl"):
         raise HTTPException(400, "upload an .stl file")
+    if len(_queue) >= MAX_QUEUE:
+        raise HTTPException(429, f"{len(_queue)} runs are already queued; try again later")
+    if shutil.disk_usage(JOBS).free / 1e9 < MIN_FREE_GB:
+        raise HTTPException(507, "the server is low on disk space")
     jid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
     d = os.path.join(JOBS, jid)
     os.makedirs(d)
+    n = 0
     with open(os.path.join(d, "object.stl"), "wb") as f:
-        shutil.copyfileobj(file.file, f)
+        while chunk := await file.read(1 << 20):
+            n += len(chunk)
+            if n > MAX_UPLOAD_MB << 20:
+                f.close()
+                shutil.rmtree(d)
+                raise HTTPException(413, f"STL larger than {MAX_UPLOAD_MB} MB")
+            f.write(chunk)
     _set(jid, state="queued", name=file.filename, created=time.time())
     with _lock:
         _queue.append(jid)
@@ -101,7 +124,7 @@ def jobs():
 
 @app.get("/api/jobs/{jid}")
 def job(jid: str):
-    s = _status(jid)
+    s = _status(_jid(jid))
     if not s:
         raise HTTPException(404)
     d = os.path.join(JOBS, jid)
@@ -121,7 +144,7 @@ def job(jid: str):
 def job_file(jid: str, name: str):
     if name not in ("scan.ply", "scan.ply.zst", "report.json", "replay.json", "preview.bin", "sim_log.json"):
         raise HTTPException(404)
-    p = os.path.join(JOBS, jid, name)
+    p = os.path.join(JOBS, _jid(jid), name)
     if not os.path.exists(p):
         raise HTTPException(404)
     return FileResponse(p, filename=name if name.startswith("scan.ply") else None)

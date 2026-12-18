@@ -47,7 +47,15 @@ and play back the run in 3D:
 
 ```bash
 .venv/bin/uvicorn server.app:app --host 0.0.0.0 --port 8150
+# or in Docker, as deployed:
+docker build -t hangar-scan .
+docker run -d --name hangar-scan --restart unless-stopped --user 1000:1000 -e HOME=/tmp \
+  --memory 26g --pids-limit 1024 -p 8150:8150 \
+  -v $PWD/data:/app/data:ro -v $PWD/jobs:/app/jobs hangar-scan
 ```
+
+Because the app can be public, it limits uploads to 100 MB, allows 3 queued runs, and refuses uploads when the
+disk has under 50 GB free (`HANGARSCAN_MAX_UPLOAD_MB`, `HANGARSCAN_MAX_QUEUE`, `HANGARSCAN_MIN_FREE_GB`).
 
 ## System (current)
 
@@ -131,7 +139,7 @@ Layout tests are built by `tools/make_test_objects.py`. All runs above have 0 co
 | Source code | this repository |
 | Web app: upload an STL, download the PLY | `server/` + `web/`, Docker image from `Dockerfile` (port 8150) |
 | Stitched point cloud | `scan.ply` per run: x, y, z float32 in metres (hangar frame, 0.1 mm grid) and a `sensor` byte; `scan.ply.zst` is the same file compressed |
-| Public link | `tools/public_link.sh on` / `off` / `status`: a Cloudflare tunnel to the running app, on only when needed |
+| Public link | https://hangarscanner.emiliano-rodriguez.com, switched with `tools/public_link.sh on` / `off` / `status` (a Cloudflare named tunnel to the app on :8150; off unless needed) |
 | Demo video | top of this README, and `docs/demo.mp4`; `tools/record_demo.py` re-records it (needs `playwright` and Chrome) |
 | Collision detection and log | `sim_log.json` per run (`collisions`, `min_robot_separation_m`), summarised in `report.json` |
 
