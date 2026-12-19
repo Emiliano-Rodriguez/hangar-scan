@@ -154,6 +154,10 @@ Layout tests are built by `tools/make_test_objects.py`. All runs above have 0 co
 - **The crane mast is a catalogue mast mounted upside down.** The Will-Burt Clark series electric
   locking mast is a real product. Hanging it under the trolley on a fabricated adapter is the one custom
   part of the system, and the vendor would have to rate the mast for that (see `docs/BOM.pdf`).
+- **The underside rover needs a smooth floor.** Its scanner plate is 0.03 m off the floor, which
+  assumes a sealed hangar floor with no drains, cable covers or thresholds over about 2 cm on its
+  routes (the simulator's floor is flat). Its load is about 6 kg against a 10 kg rating, and the
+  cantilevered scanner tips it forward only when braking harder than about 8 m/s² (see `docs/BOM.pdf`).
 - **No ground-truth poses reach the autonomy.** Every scanner pose in the PLY comes from that scan's
   survey spheres (at least 4). The prior only seeds the sphere matching, and it carries explicit sensor
   noise (`config/sensors.yaml`, `bd_spot_stereo`).

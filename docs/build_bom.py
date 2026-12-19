@@ -102,8 +102,15 @@ if N_ROVER:
          "floor it scans from 0.16 m and looks almost straight up at those faces. It runs after the "
          "Spots have docked, so it never shares floor with them, and it drives only on floor that "
          "earlier scans proved empty. On the test cart this raised coverage within 3 mm from 69% to "
-         "97%.<br/><br/><b>Price:</b> Trossen Robotics lists $4,999.95; European resellers list "
-         "about &euro;4,000 to &euro;6,100.")
+         "ROVER_CART_RESULT.<br/><br/><b>Load and stability:</b> rated payload 10 kg (standard wheels). "
+         "It carries the Focus (4.4 kg with battery, FARO datasheet) and the plate and bumper (about "
+         "1.5 kg), about 6 kg. The scanner sits 0.23 m ahead of the front axle; with the lightest "
+         "published chassis mass (20 kg, 0.21 m behind that axle) the restoring moment is 3.4 times the "
+         "tipping moment, and the rover would tip forward only when braking harder than about "
+         "8 m/s&sup2;. It stops from 1.5 m/s at well under 2 m/s&sup2;.<br/><br/><b>Price:</b> "
+         "Trossen Robotics lists the Scout Mini at $4,999.95 "
+         "(trossenrobotics.com/scout-mini, December 2026); the high value allows for a European "
+         "reseller's &euro;6,112.60 excluding VAT (generationrobots.com).")
     line(U, "Terrestrial laser scanner", "FARO", "Focus Premium Max (low mount)", N_ROVER,
          55000, 42000, 70000, "estimate", "3dscannertech.com",
          "Same scanner and price basis as on the Spots. Its pose comes from the survey spheres like "
@@ -112,7 +119,9 @@ if N_ROVER:
          3000, 2000, 5000, "estimate", "see note",
          "Custom part: an aluminium plate on the front of the chassis holding the Focus base 0.03 m "
          "off the floor, with a contact bumper wired to the rover's stop input. Materials plus outside "
-         "fabrication.")
+         "fabrication. The 0.03 m plate assumes a smooth, sealed hangar floor (epoxy or sealed "
+         "concrete) with no drains, cable covers or thresholds higher than about 2 cm on the rover's "
+         "routes; the simulator's floor is flat.")
 
 line(S, "Solid-state lidar", "Livox", "Avia", N_AVIA,
      1999, 1570, 2512, "distributor", "robotshop.com",
