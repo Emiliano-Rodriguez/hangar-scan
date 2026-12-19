@@ -82,7 +82,8 @@ line(C, "Telescopic mast, 16 m", "Will-Burt", "Clark series electric locking mas
      "18.5 m to as low as 3 m. The crane gives free x-y travel over the whole floor and the mast "
      "gives height, so one scanner reaches every top surface without touching the floor. Clark "
      "series masts reach 2.5 to 16 m with 5 to 30 kg payloads (the scanner is 4.4 kg). Will-Burt "
-     "publishes prices only in its dealer price guide.")
+     "publishes prices only in its dealer price guide. This is a catalogue mast; the one custom part "
+     "of the system is mounting it upside down under the trolley (next line).")
 line(C, "Trolley adapter and load test", "Various", "Adapter plate, cable reel, crane load test", 1,
      15000, 10000, 25000, "estimate", "see note",
      "Fabricated adapter between trolley and mast, a powered cable reel for the scanner, and a "
@@ -254,15 +255,24 @@ story += [P("Assumptions and exclusions", H2),
             "uncertainty. The robots and scanners are about 85% of the total."),
           P("Choices made to keep cost down", H3),
           P(SPOT_NOTE),
-          P("<b>No laser tracker, no crane encoders, no IMU.</b> Each scanner finds the survey spheres "
+          P("<b>No laser tracker, no crane encoders, no added IMU.</b> Each scanner finds the survey spheres "
             "in its own scan and fits its pose to them, which is the standard workflow for terrestrial "
             "laser scanning. In simulation this gives a pose error of under 1 mm RMS. A laser tracker "
             "(for example a Leica AT960) would add a six-figure sensor and needs a clear line of sight "
-            "to each robot, which an aircraft blocks. The spheres cost under $20,000 for the hangar."),
+            "to each robot, which an aircraft blocks. The spheres cost under $20,000 for the hangar. "
+            "The starting guess for each fit comes from sensors the robots already have: Spot's GraphNav "
+            "odometry (simulated with 5 cm and 1&deg; error) and body IMU (0.5&deg; tilt error), then the "
+            "scanner's own dual-axis compensator (19 arcsec) replaces the IMU tilt. The final pose comes "
+            "from the spheres alone, and a scan that sees fewer than 4 spheres is discarded."),
           P("<b>The crane is used, not replaced.</b> It already moves over the whole floor. A mast under "
             "the trolley gives the height axis for about $45,000, instead of a drone (short flight "
             "time, rotor wash, no millimetre scanner payload) or a gantry."),
           P("Technical assumptions", H3),
+          P("<b>Use of the hangar crane.</b> The brief does not say whether the system may use the "
+            "hangar's overhead crane, and GrayMatter had not answered when this was submitted. The design "
+            "assumes the crane is available for scanning, as installed facility equipment. Without it, "
+            "the mast and its scanner drop out and the two Spots scan alone; top surfaces they cannot see "
+            "from the floor (fuselage crown, upper wing, tops of stabilisers) would go unscanned."),
           P("Spot carries 14 kg; the Focus with the Trek mount is about 6 kg. The mast is a locking "
             "electric type mounted inverted; the vendor must confirm it is rated for that and for crane "
             "acceleration. Scan quality assumes the aircraft is matte or primed; on bare polished "

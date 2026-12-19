@@ -13,7 +13,7 @@ import numpy as np
 import open3d as o3d
 
 from hangarscan.autonomy.hangar_map import HangarMap
-from hangarscan.autonomy.localization import estimate_pose
+from hangarscan.autonomy.localization import estimate_pose, level_prior
 from hangarscan.autonomy.planner import (GroundGrid, crane_candidates, predicted_gain, scan_sector,
                                          spot_candidates)
 from hangarscan.autonomy.world_model import WorldModel
@@ -65,6 +65,8 @@ def run_mission(sim, hangar_stl, sensors_cfg, sys_cfg, out_dir, progress=None):
         for rid in pub["robots"]:
             T_prior = sim.pose_prior(rid)
             res = sim.tls_scan(rid, (-math.pi, math.pi), (-math.radians(60), math.radians(90)), 0.07)
+            if rid != "crane":
+                T_prior = level_prior(T_prior, res["tilt"])
             T_est, _ = estimate_pose(res["targets"], targets, T_prior)
             sim.record_estimate(res["scan_index"], T_est)
             w = apply_T(T_est, res["points"].astype(np.float64))
@@ -211,6 +213,8 @@ def run_mission(sim, hangar_stl, sensors_cfg, sys_cfg, out_dir, progress=None):
                     continue
                 (az, el, step) = sec
                 res = sim.tls_scan(rid, az, el, step)
+                if rid != "crane":
+                    T_prior = level_prior(T_prior, res["tilt"])
                 T_est, info = estimate_pose(res["targets"], targets, T_prior)
                 sim.record_estimate(res["scan_index"], T_est)
                 wm.note_attempt(st["keys"])

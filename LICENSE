@@ -1,0 +1,13 @@
+Copyright (c) 2026 Emiliano Rodriguez. All rights reserved.
+
+This repository and its contents are the author's work, made for the GrayMatter Robotics
+Hangar Scan Challenge. GrayMatter Robotics and its reviewers may view, clone, build and run it
+to evaluate the challenge submission. No other licence is granted: copying, modifying,
+distributing or using it, in whole or in part, for any other purpose needs the author's
+written permission.
+
+Third-party files keep their own licences:
+- web/models/spot/: Boston Dynamics Spot description (rai-opensource/spot_description),
+  MIT licence, see web/models/spot/LICENSE.
+- Python dependencies in requirements.txt and the JavaScript libraries the viewer loads
+  (three.js, urdf-loader) are used under their own licences and are not included here.

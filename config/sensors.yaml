@@ -71,6 +71,8 @@ sensors:
     sim:
       odometry_sigma_xy_m: 0.05      # GraphNav localisation on a featureless hangar floor
       odometry_sigma_yaw_deg: 1.0
+      imu_tilt_sigma_deg: 0.5        # body roll/pitch from the IMU; replaced by the FARO compensator before registration
+      height_sigma_m: 0.01           # body height from leg kinematics
 
 survey_targets:
   make: FARO

@@ -9,7 +9,18 @@ from __future__ import annotations
 import numpy as np
 from scipy.spatial import cKDTree
 
-from hangarscan.common.geometry import apply_T, kabsch, rot_z
+from hangarscan.common.geometry import apply_T, kabsch, rot_rpy, rot_z
+
+
+def level_prior(T_prior: np.ndarray, tilt) -> np.ndarray:
+    """Replace the prior's roll and pitch with the scanner's own dual-axis compensator reading
+    (FARO Focus: 19 arcsec), keeping the prior's yaw and position. The Spot IMU tilt (~0.5 deg)
+    would otherwise move a sphere 40 m away by ~0.35 m before association."""
+    T = T_prior.copy()
+    R = T_prior[:3, :3]
+    yaw = np.arctan2(R[1, 0], R[0, 0])
+    T[:3, :3] = rot_rpy(float(tilt[0]), float(tilt[1]), float(yaw))
+    return T
 
 
 def estimate_pose(meas: np.ndarray, target_map: np.ndarray, T_prior: np.ndarray):

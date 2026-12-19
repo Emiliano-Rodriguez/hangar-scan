@@ -148,9 +148,10 @@ class Simulator:
             c = self.sensors["bd_spot_stereo"]["sim"]
             dx, dy = self.rng.normal(0, c["odometry_sigma_xy_m"], 2)
             dyaw = math.radians(self.rng.normal(0, c["odometry_sigma_yaw_deg"]))
-            R = rot_z(dyaw) @ r.T[:3, :3]
-            # Spot's IMU gives roll/pitch well; keep the true tilt with a small error
-            return make_T(R, r.T[:3, 3] + [dx, dy, self.rng.normal(0, 0.01)])
+            dtilt = np.radians(self.rng.normal(0, c["imu_tilt_sigma_deg"], 2))
+            # yaw and xy from GraphNav, roll and pitch from the body IMU, each with its own noise
+            R = rot_z(dyaw) @ r.T[:3, :3] @ rot_rpy(dtilt[0], dtilt[1], 0.0)
+            return make_T(R, r.T[:3, 3] + [dx, dy, self.rng.normal(0, c["height_sigma_m"])])
         R = r.T[:3, :3] @ rot_rpy(*self.rng.normal(0, math.radians(0.05), 3))
         return make_T(R, r.T[:3, 3] + self.rng.normal(0, 0.005, 3))
 

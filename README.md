@@ -95,7 +95,10 @@ That is 9 perception sensors out of the 20 allowed. Sensor specs and datasheet l
    below 2.35 m. The crane raises the mast, travels, and lowers it.
 5. **Scan.** The FARO scans only the azimuth/elevation window that covers the known object. Its
    angular step is set to one of the scanner's real settings, picked to meet a 4 mm spacing.
-6. **Pose.** A coarse yaw search (±6°) lines up the unlabelled sphere measurements with the
+6. **Pose.** The starting guess uses only what the robot itself would know: Spot's GraphNav odometry
+   (simulated with 5 cm and 1° error) and body IMU (0.5° tilt error), or the crane's position. For Spot
+   scans, the tilt is then replaced by the FARO's own dual-axis compensator reading (19″, which the scanner
+   reports with every scan). A coarse yaw search (±6°) lines up the unlabelled sphere measurements with the
    surveyed map. Then gated nearest-neighbour association and a weighted rigid fit follow (the
    standard TLS target-registration workflow). Scans with fewer than 4 spheres are discarded rather
    than registered on odometry.
@@ -142,6 +145,22 @@ Layout tests are built by `tools/make_test_objects.py`. All runs above have 0 co
 | Public link | https://hangarscanner.emiliano-rodriguez.com, switched with `tools/public_link.sh on` / `off` / `status` (a Cloudflare named tunnel to the app on :8150; off unless needed) |
 | Demo video | top of this README, and `docs/demo.mp4`; `tools/record_demo.py` re-records it (needs `playwright` and Chrome) |
 | Collision detection and log | `sim_log.json` per run (`collisions`, `min_robot_separation_m`), summarised in `report.json` |
+
+## Assumptions
+
+- **The hangar crane is available.** The brief does not say whether the system may use the overhead
+  crane, and GMR had not answered by submission time. The design assumes it is usable as installed
+  equipment. Without it, the mast scanner drops out, and the tops the Spots cannot see from the floor go unscanned.
+- **The crane mast is a catalogue mast mounted upside down.** The Will-Burt Clark series electric
+  locking mast is a real product. Hanging it under the trolley on a fabricated adapter is the one custom
+  part of the system, and the vendor would have to rate the mast for that (see `docs/BOM.pdf`).
+- **No ground-truth poses reach the autonomy.** Every scanner pose in the PLY comes from that scan's
+  survey spheres (at least 4). The prior only seeds the sphere matching, and it carries explicit sensor
+  noise (`config/sensors.yaml`, `bd_spot_stereo`).
+
+## Licence
+
+All rights reserved; GMR may clone, run and evaluate it for the challenge. See `LICENSE`.
 
 ## Status
 
