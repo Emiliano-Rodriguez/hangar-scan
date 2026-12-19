@@ -84,14 +84,18 @@ async function upload(f) {
   drop.textContent = 'Uploading ' + f.name + ' ...';
   const r = await fetch('api/jobs', { method: 'POST', body: fd });
   const j = await r.json();
-  drop.textContent = 'Drop an object STL here, or click to choose';
+  drop.textContent = j.id ? 'Drop an object STL here, or click to choose' : (j.detail || 'Upload failed');
+  if (!j.id) return;
+  // runs are private: this browser keeps the ids of the runs it uploaded
+  localStorage.setItem('hs_jobs', JSON.stringify([...myJobs(), j.id].slice(-50)));
   selected = j.id; refresh();
 }
 const fmtT = s => { s = Math.max(0, Math.round(s)); return [s/3600|0, (s%3600)/60|0, s%60].map(v => String(v).padStart(2,'0')).join(':'); };
 const pct = v => v == null ? '–' : (100*v).toFixed(1) + ' %';
 
+function myJobs() { try { return JSON.parse(localStorage.getItem('hs_jobs') || '[]'); } catch { return []; } }
 async function refresh() {
-  const list = await (await fetch('api/jobs')).json();
+  const list = await (await fetch('api/jobs?ids=' + encodeURIComponent(myJobs().join(',')))).json();
   $('jobs').innerHTML = list.length ? '' : '<div class="st">No runs yet.</div>';
   for (const j of list) {
     const d = document.createElement('div');

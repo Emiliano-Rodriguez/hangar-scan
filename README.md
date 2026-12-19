@@ -43,7 +43,8 @@ and the self-check score with `--score`), and `sim_log.json` (true poses, collis
 the viewer).
 
 The web app (the shareable link) lets you upload an STL, watch the run progress, download the PLY,
-and play back the run in 3D:
+and play back the run in 3D. Its run list shows only the demo run and the runs your own browser uploaded;
+any other run is reachable only by its id.
 
 ```bash
 .venv/bin/uvicorn server.app:app --host 0.0.0.0 --port 8150
@@ -182,7 +183,7 @@ touched the generator near the wall twice, and the wing, vehicle and bracket sco
 ## Assumptions
 
 - **The hangar crane is free to use.** The brief does not say whether the system may use the overhead
-  crane, and GMR had not answered by submission time. The design assumes it is available and free to use
+  crane. The design assumes it is available and free to use
   as installed equipment; its price is not in the BOM. Without it, the mast scanner drops out, and the tops the Spots cannot see from the floor go unscanned.
 - **The crane mast mount is custom-built.** The mast itself is a catalogue product (Will-Burt Clark
   series electric locking mast). Hanging it upside down under the trolley on a fabricated adapter, with a

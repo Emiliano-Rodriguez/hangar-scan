@@ -269,7 +269,7 @@ story += [P("Assumptions and exclusions", H2),
             "time, rotor wash, no millimetre scanner payload) or a gantry."),
           P("Technical assumptions", H3),
           P("<b>Use of the hangar crane.</b> The brief does not say whether the system may use the "
-            "hangar's overhead crane, and GrayMatter had not answered when this was submitted. The design "
+            "hangar's overhead crane. The design "
             "assumes the crane is available for scanning, as installed facility equipment. Without it, "
             "the mast and its scanner drop out and the two Spots scan alone; top surfaces they cannot see "
             "from the floor (fuselage crown, upper wing, tops of stabilisers) would go unscanned."),

@@ -113,11 +113,14 @@ async def submit(file: UploadFile = File(...)):
 
 
 @app.get("/api/jobs")
-def jobs():
+def jobs(ids: str = ""):
+    """The public list holds only runs marked public (the demo). Anyone else's run is reachable only
+    by its id: the browser that uploaded it remembers its own ids and passes them here."""
+    mine = {i for i in ids.split(",") if JID.match(i)}
     out = []
     for j in sorted(os.listdir(JOBS), reverse=True):
         s = _status(j)
-        if s:
+        if s and (s.get("public") or j in mine):
             out.append({"id": j, **s})
     return out
 
