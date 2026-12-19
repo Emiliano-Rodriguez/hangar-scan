@@ -31,7 +31,7 @@ def build(out_dir: str, preview_points: int = 600_000):
     replay = {"robots": robots, "scans": scans, "collisions": log["collisions"],
               "events": sorted(log["events"], key=lambda e: e["t"]),
               "targets": log["targets"], "search": log["search"], "report": rep,
-              "lidars": _lidars(), "docks": [r["path"][0][1:3] for r in log["robots"].values() if r["kind"] == "spot"],
+              "lidars": _lidars(), "docks": [r["path"][0][1:3] for r in log["robots"].values() if r["kind"] in ("spot", "rover")],
               "t_end": max(r["clock"] for r in log["robots"].values())}
     json.dump(replay, open(os.path.join(out_dir, "replay.json"), "w"))
     # preview.bin (x, y, z, scan index) is written by the fusion step

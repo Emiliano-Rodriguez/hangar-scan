@@ -15,6 +15,7 @@ import open3d as o3d
 from hangarscan.autonomy.hangar_map import HangarMap
 from hangarscan.autonomy.localization import estimate_pose, level_prior
 from hangarscan.autonomy.planner import (GroundGrid, crane_candidates, predicted_gain, scan_sector,
+                                         rover_grid, rover_candidates,
                                          spot_candidates)
 from hangarscan.autonomy.world_model import WorldModel
 from hangarscan.autonomy import fusion
@@ -89,7 +90,9 @@ def run_mission(sim, hangar_stl, sensors_cfg, sys_cfg, out_dir, progress=None):
     report["search"] = {"method": method, "points": int(n_found), "bbox": [lo.tolist(), hi.tolist()]}
     wm.rebuild_surfels()
 
-    robots = [rid for rid, r in pub["robots"].items()]
+    all_robots = [rid for rid, r in pub["robots"].items()]
+    rovers = [r for r in all_robots if pub["robots"][r]["kind"] == "rover"]
+    robots = [r for r in all_robots if r not in rovers]      # rounds: Spots + crane
     spots = [r for r in robots if pub["robots"][r]["kind"] == "spot"]
     pos = {r: (np.array(pub["robots"][r]["dock"], float) if pub["robots"][r]["dock"] else None) for r in robots}
     pos["crane"] = np.array([-12.0, 6.0, sys_cfg["robots"]["crane_mast"]["max_tip_z"]])
@@ -258,6 +261,120 @@ def run_mission(sim, hangar_stl, sensors_cfg, sys_cfg, out_dir, progress=None):
             gc = grid.cell(dock)
             if np.isfinite(dist[gc]):
                 sim.move_spot(s, [w.tolist() for w in grid.path(prev, gc)[1:]] + [dock.tolist()])
+    # ---------------------------------------------------------------- 2b. underside rover
+    # Runs after the Spots are back on their docks, so it never shares floor with them. It only
+    # goes where its own grid allows: under an object only once rays have shown that space empty.
+    for rid in rovers:
+        rv = sys_cfg["robots"]["rover"]
+        pos[rid] = np.array(pub["robots"][rid]["dock"], float)
+        sim.wait_until(rid, max([sim.clock(s) for s in spots] + [0.0]))
+        n_rover = 0
+        cur_ap = pos[rid][:2].copy()            # where the rover can turn: its approach cell
+        for rnd in range(rv["max_rounds"]):
+            wm.rebuild_surfels()
+            S = wm.surfels
+            base = GroundGrid(wm, sys_cfg, [tuple(pos[s][:2]) for s in spots] + [tuple(pos[rid][:2])])
+            g = rover_grid(wm, sys_cfg, base)
+            scene = wm.proxy_scene()
+            xy, apx = rover_candidates(g, wm)
+            cand = np.c_[xy, np.full(len(xy), rv["scanner_height_m"])] if len(xy) else np.zeros((0, 3))
+            n_raw = len(cand)
+            if len(cand):
+                ok = _sees_spheres(scene, cand, targets)
+                cand, apx = cand[ok], apx[ok]
+            pending = np.zeros(len(S["c"]), bool)
+            gains = predicted_gain(wm, scene, cand, (0.7, rng_lim[1]), 78, pending)
+            min_gain = min(P["min_gain_m2"], 0.01 * S["w"][S["cnt"] > 0].sum())
+            dist, _ = g.dijkstra(cur_ap)
+            plan, last = [], cur_ap
+            for k in range(rv["stations_per_round"]):
+                best, bu = None, 0.0
+                for i, (c, gi) in enumerate(zip(cand, gains)):
+                    gain = S["w"][gi][~pending[gi]].sum()
+                    if gain < min_gain or any(np.linalg.norm(c[:2] - u["xyz"][:2]) < 1.0 for u in plan):
+                        continue
+                    d = dist[g.cell(apx[i])]
+                    if not np.isfinite(d):
+                        continue
+                    if plan:
+                        d = 1.3 * np.linalg.norm(apx[i] - last)
+                    d += 2 * np.linalg.norm(c[:2] - apx[i])
+                    u = gain / (d / rv["speed_mps"] + 100)
+                    if u > bu:
+                        best, bu = (i, c, gain), u
+                if not best:
+                    break
+                i, c, gain = best
+                pending[gains[i]] = True
+                plan.append({"xyz": c, "ap": apx[i], "gain_m2": gain, "keys": S["key"][gains[i]].tolist()})
+                last = apx[i]
+            log(progress, f"rover round {rnd + 1}: {n_raw} -> {len(cand)} candidates with spheres, "
+                          f"{int(g.under.sum())} cells under the object open to it, {len(plan)} stations planned")
+            if not plan:
+                break
+            round_new = 0
+            for st in plan:
+                c, ap = st["xyz"], st["ap"]
+                dist, prev = g.dijkstra(cur_ap)
+                gc = g.cell(ap)
+                if not np.isfinite(dist[gc]):
+                    continue
+                rev = np.linalg.norm(pos[rid][:2] - cur_ap) > 0.05
+                way = ([cur_ap.tolist()] if rev else []) + [w.tolist() for w in g.path(prev, gc)[1:]] + [ap.tolist()]
+                if np.linalg.norm(c[:2] - ap) > 0.05:
+                    way.append(c[:2].tolist())
+                sim.move_rover(rid, way, reverse_first=rev)
+                pos[rid] = np.array(c, float)
+                cur_ap = np.array(ap, float)
+                T_prior = sim.pose_prior(rid)
+                # undersides are seen at grazing angles from 0.16 m: halve the angular step
+                sec = scan_sector(T_prior, wm.pts, spacing / 2, rmax=rng_lim[1] * 1.8)
+                if sec is None:
+                    continue
+                (az, el, step) = sec
+                res = sim.tls_scan(rid, az, el, step)
+                T_prior = level_prior(T_prior, res["tilt"])
+                T_est, info = estimate_pose(res["targets"], targets, T_prior)
+                sim.record_estimate(res["scan_index"], T_est)
+                wm.note_attempt(st["keys"])
+                if info["n_targets"] < 4:
+                    log(progress, f"  {rid} scan {res['scan_index']}: only {info['n_targets']} spheres, scan discarded")
+                    report["scans"].append({"robot": rid, "index": res["scan_index"], "discarded": True})
+                    continue
+                w = apply_T(T_est, res["points"].astype(np.float64))
+                o = T_est[:3, 3]
+                wm.carve(o, w)
+                keep = (w[:, 2] < 20.0) & (w[:, 2] > 0.02)
+                idx = np.where(keep)[0]
+                keep[idx] = wm.near_object(w[idx])
+                idx = np.where(keep)[0]
+                keep[idx] = hm.not_hangar(w[idx], 0.02)
+                obj = w[keep]
+                acc.add(obj, res["scan_index"])
+                wm.add_object_points(obj, o)
+                wm.rebuild_surfels()
+                newly = wm.mark_scanned(obj, o, math.radians(step), spacing)
+                round_new += newly
+                n_rover += 1
+                report["scans"].append({"robot": rid, "index": res["scan_index"], "step_deg": step,
+                                        "object_points": int(len(obj)), "targets": info["n_targets"],
+                                        "target_rms_mm": None if info["rms_m"] is None else info["rms_m"] * 1e3,
+                                        "new_surfels": newly})
+                log(progress, f"  {rid} scan {res['scan_index']}: {len(obj)/1e6:.2f} M object pts, "
+                              f"{info['n_targets']} spheres (rms {1e3*(info['rms_m'] or 0):.2f} mm), +{newly} surfels")
+            if round_new == 0:
+                break                              # the last round found nothing new: stop
+        # back to its dock
+        base = GroundGrid(wm, sys_cfg, [tuple(pos[s][:2]) for s in spots] + [tuple(pos[rid][:2])])
+        g = rover_grid(wm, sys_cfg, base)
+        dock = np.array(pub["robots"][rid]["dock"], float)
+        dist, prev = g.dijkstra(cur_ap)
+        if np.linalg.norm(pos[rid][:2] - dock) > 0.5 and np.isfinite(dist[g.cell(dock)]):
+            rev = np.linalg.norm(pos[rid][:2] - cur_ap) > 0.05
+            sim.move_rover(rid, ([cur_ap.tolist()] if rev else []) +
+                           [w.tolist() for w in g.path(prev, g.cell(dock))[1:]] + [dock.tolist()], reverse_first=rev)
+        report["rover_scans"] = n_rover
+    robots = all_robots
     clocks = {r: sim.clock(r) for r in robots}
     ply = f"{out_dir}/scan.ply"
     robot_ids = {r: i + 1 for i, r in enumerate(robots)}

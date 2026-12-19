@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<!-- AgileX Scout Mini (612 x 580 x 245 mm, 115 mm ground clearance) with a low front plate for a FARO Focus; the scan origin is 0.16 m above the floor at this model's origin. -->
+<robot name="scout_mini">
+  <link name="base"/>
+  <link name="chassis">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/chassis.obj"/></geometry>
+      <material name="chassis_m"><color rgba="0.92 0.92 0.93 1"/></material>
+    </visual>
+  </link>
+  <link name="wheels">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/wheels.obj"/></geometry>
+      <material name="wheels_m"><color rgba="0.12 0.12 0.13 1"/></material>
+    </visual>
+  </link>
+  <link name="plate">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/plate.obj"/></geometry>
+      <material name="plate_m"><color rgba="0.27 0.29 0.31 1"/></material>
+    </visual>
+  </link>
+  <joint name="chassis_fixed" type="fixed">
+    <parent link="base"/>
+    <child link="chassis"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+  <joint name="wheels_fixed" type="fixed">
+    <parent link="base"/>
+    <child link="wheels"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+  <joint name="plate_fixed" type="fixed">
+    <parent link="base"/>
+    <child link="plate"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+</robot>

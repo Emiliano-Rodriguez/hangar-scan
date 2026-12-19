@@ -6,6 +6,7 @@ import heapq
 import math
 
 import numpy as np
+from scipy.spatial import cKDTree
 import open3d as o3d
 from scipy import ndimage
 
@@ -233,3 +234,70 @@ def crane_candidates(wm, sys_cfg, step=3.0):
                 if c["min_tip_z"] <= z <= c["max_tip_z"]:
                     out.append((x, y, z))
     return np.array(out)
+
+
+def rover_grid(wm, sys_cfg, base: GroundGrid) -> GroundGrid:
+    """Where the underside rover may drive: Spot's free floor, plus floor near and under the
+    object where (1) nothing sensed below the rover's clearance height is within its turning
+    radius plus margin, and (2) under anything sensed, rays have shown the 0-0.4 m band empty
+    (the rover's own low scans see under an object from its edge before it drives in).
+    Also keeps, for the last straight leg into a station, the cells where only the rover's
+    width needs to clear (`tip_ok`) and a KD-tree of the low points."""
+    rv = sys_cfg["robots"]["rover"]
+    v = wm.v
+    H, W = base.free.shape
+    ii, jj = np.meshgrid(np.arange(H), np.arange(W), indexing="ij")
+    xy = (wm.lo[:2] + (np.stack([ii, jj], -1) + 0.5) * v).reshape(-1, 2)
+    foot = (wm.occ > 0).any(2)
+    near = ndimage.binary_dilation(foot, iterations=int(np.ceil(2.0 / v)))
+    low = wm.pts[wm.pts[:, 2] < rv["min_clearance_m"]]
+    # turning on the spot about the scanner, which sits ahead of the footprint's centre
+    rad = math.hypot(rv["length_m"] / 2 + rv["scanner_offset_m"], rv["width_m"] / 2) + rv["side_clearance_m"]
+    tip = rv["width_m"] / 2 + rv["side_clearance_m"]
+    tree = cKDTree(low[:, :2]) if len(low) else None
+    d = tree.query(xy)[0].reshape(H, W) if tree is not None else np.full((H, W), np.inf)
+    obst = getattr(wm, "hangar_obst", None)
+    obst = ndimage.binary_dilation(obst, iterations=2) if obst is not None else np.zeros((H, W), bool)
+    wall = np.ones((H, W), bool)
+    k = int(math.ceil(1.2 / v))
+    wall[k:-k, k:-k] = False
+    band_seen = wm.free[:, :, 0] > 0
+    seen = near & wm.floor_seen & ~obst & ~wall & np.where(foot, band_seen, True)
+    g = copy.copy(base)
+    g.free = base.free | (seen & (d > rad))
+    g.tip_ok = seen & (d > tip)
+    g.under = g.tip_ok & foot
+    g.low_tree, g.tip = tree, tip
+    return g
+
+
+def rover_candidates(grid: GroundGrid, wm, reach=2.0, leg=1.2):
+    """Stations for the rover: cells within `reach` of the object's footprint where its width
+    clears, each with an approach cell on the drivable grid. The rover turns only on the
+    approach cell, drives straight in (its body trails over floor it has just crossed) and backs
+    straight out. Returns (stations xy, approach xy)."""
+    foot = (wm.occ > 0).any(2)
+    near = ndimage.binary_dilation(foot, iterations=int(np.ceil(reach / wm.v)))
+    nav = np.argwhere(grid.free)
+    if not len(nav):
+        return np.zeros((0, 2)), np.zeros((0, 2))
+    nav_xy = wm.lo[:2] + (nav + 0.5) * wm.v
+    nav_tree = cKDTree(nav_xy)
+    st, ap = [], []
+    for c in np.argwhere(grid.tip_ok & near):
+        p = wm.lo[:2] + (c + 0.5) * wm.v
+        if grid.free[tuple(c)]:
+            st.append(p); ap.append(p)
+            continue
+        for j in sorted(nav_tree.query_ball_point(p, leg), key=lambda j: np.linalg.norm(nav_xy[j] - p)):
+            a = nav_xy[j]
+            n = max(2, int(np.linalg.norm(p - a) / 0.1))
+            seg = a + (p - a) * np.linspace(0, 1, n)[:, None]
+            cells = np.floor((seg - wm.lo[:2]) / wm.v).astype(int)
+            if not np.all(grid.tip_ok[cells[:, 0], cells[:, 1]] | grid.free[cells[:, 0], cells[:, 1]]):
+                continue
+            if grid.low_tree is not None and grid.low_tree.query(seg)[0].min() <= grid.tip:
+                continue
+            st.append(p); ap.append(a)
+            break
+    return np.array(st).reshape(-1, 2), np.array(ap).reshape(-1, 2)

@@ -41,6 +41,27 @@ robots:
     battery_runtime_min: 90
     charge_time_min: 60
     stand_settle_s: 5
+  rover:                           # underside scanner: drives under objects with >= 0.40 m clearance
+    make: AgileX
+    model: Scout Mini + FARO Focus Premium Max on a low front plate
+    datasheet: https://docs.trossenrobotics.com/agilex_scout_mini_docs/specifications.html
+    count: 1                       # 0 disables the underside phase
+    dock: [-27.0, -33.0]           # 3 m from Spot 1's dock
+    speed_mps: 1.5                 # datasheet max 2.7 m/s
+    yaw_rate_dps: 45
+    length_m: 0.90                 # 0.612 m chassis + the scanner plate in front
+    scanner_offset_m: 0.30         # scanner is this far ahead of the footprint's centre
+    width_m: 0.60                  # 0.580 m chassis
+    height_m: 0.30                 # scanner top; the chassis is 0.245 m
+    scanner_height_m: 0.16         # optical centre: plate at 0.03 m + the Focus's 0.13 m (base to mirror)
+    min_clearance_m: 0.40          # drives under a surface only if it is at least this high
+    side_clearance_m: 0.25         # keep-out from any sensed low obstacle (legs, wheels)
+    settle_s: 5
+    odometry_sigma_xy_m: 0.10      # wheel odometry over a short leg; spheres fix the pose
+    odometry_sigma_yaw_deg: 2.0
+    imu_tilt_sigma_deg: 0.5
+    max_rounds: 4
+    stations_per_round: 3
   crane_mast:
     make: existing hangar crane + telescopic mast
     model: rigid telescopic mast on the crane trolley, FARO Focus Premium Max inverted at its tip

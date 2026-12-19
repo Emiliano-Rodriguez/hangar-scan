@@ -145,3 +145,27 @@ write_urdf("crane_mast", body,
            "Telescopic mast under the crane trolley (Clark-series style, 9 sections, 8 prismatic "
            "stages). The FARO Focus hangs inverted from head_mount.")
 print("models written to", OUT)
+
+# ------------------------------------------------------------------ AgileX Scout Mini underside rover
+# Datasheet: 612 x 580 x 245 mm, 115 mm ground clearance, four in-hub wheels (skid steer).
+# A low plate on the front carries the FARO with its base 0.03 m off the floor.
+# Frame: origin on the floor directly under the scanner (the scan position), x forward.
+OFF = 0.30                                   # scanner ahead of the footprint centre (system.yaml)
+cx = -0.75 + 0.306
+chassis = [colored(rounded_box((0.612, 0.40, 0.13), 0.03).apply_transform(T((cx, 0, 0.18))), [235, 235, 238]),
+           colored(box((0.50, 0.30, 0.012), transform=T((cx, 0, 0.251))), [40, 44, 52])]
+wheels = []
+for sx in (-1, 1):
+    for sy in (-1, 1):
+        wheels.append(colored(cylinder(radius=0.0875, height=0.09, sections=32,
+                                       transform=T((cx + sx * 0.21, sy * 0.245, 0.0875), (np.pi / 2, 0, 0))), [30, 30, 32]))
+plate = [colored(box((0.30, 0.26, 0.012), transform=T((0.0, 0, 0.024))), [70, 74, 80]),
+         colored(box((0.04, 0.24, 0.16), transform=T((-0.15, 0, 0.10))), [70, 74, 80])]
+save("scout_mini", {"chassis": chassis, "wheels": wheels, "plate": plate})
+write_urdf("scout_mini",
+           link("base", None) + link("chassis", "chassis", "0.92 0.92 0.93 1") +
+           link("wheels", "wheels", "0.12 0.12 0.13 1") + link("plate", "plate", "0.27 0.29 0.31 1") +
+           joint("chassis_fixed", "fixed", "base", "chassis") + joint("wheels_fixed", "fixed", "base", "wheels") +
+           joint("plate_fixed", "fixed", "base", "plate"),
+           "AgileX Scout Mini (612 x 580 x 245 mm, 115 mm ground clearance) with a low front plate for a "
+           "FARO Focus; the scan origin is 0.16 m above the floor at this model's origin.")

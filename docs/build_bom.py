@@ -26,7 +26,8 @@ SYS = yaml.safe_load(open(os.path.join(ROOT, "config/system.yaml")))
 SEN = yaml.safe_load(open(os.path.join(ROOT, "config/sensors.yaml")))
 N_SPOT = SYS["robots"]["spot"]["count"]
 N_AVIA = len(SYS["search_lidars"]["mounts"])
-N_FARO = N_SPOT + 1
+N_ROVER = SYS["robots"].get("rover", {}).get("count", 0)
+N_FARO = N_SPOT + 1 + N_ROVER
 
 run_dir = sys.argv[1] if len(sys.argv) > 1 else sorted(
     glob.glob(os.path.join(ROOT, "out/*787*/report.json")), key=os.path.getmtime)[-1].rsplit("/", 1)[0]
@@ -43,6 +44,7 @@ def line(sec, item, make, model, qty, unit, low, high, basis, source, notes):
                   high=high, basis=basis, source=source, notes=notes))
 
 
+U = "UNDERSIDE SCANNING SYSTEM"
 G, C, S, R, X = ("GROUND SCANNING SYSTEM", "CRANE SCANNING SYSTEM", "SEARCH SYSTEM",
                  "REGISTRATION NETWORK", "COMPUTE, NETWORK AND SAFETY")
 
@@ -90,6 +92,27 @@ line(C, "Trolley adapter and load test", "Various", "Adapter plate, cable reel, 
      "load test by the crane's service provider after the change. Materials plus outside "
      "fabrication. The crane needs no position sensors: the scanner gets its pose from the "
      "spheres, as on the ground.")
+
+if N_ROVER:
+    line(U, "Low wheeled rover", "AgileX", "Scout Mini", N_ROVER,
+         4999.95, 4000, 6700, "distributor", "trossenrobotics.com",
+         "<b>Justification:</b> undersides that face the floor (cart decks, stands, frames with 0.4 to "
+         "1.3 m clearance) are seen edge-on or not at all from a sitting Spot's scanner at 0.65 m. "
+         "The Scout Mini is 0.245 m tall and carries 10 kg; with the scanner on a plate 0.03 m off the "
+         "floor it scans from 0.16 m and looks almost straight up at those faces. It runs after the "
+         "Spots have docked, so it never shares floor with them, and it drives only on floor that "
+         "earlier scans proved empty. On the test cart this raised coverage within 3 mm from 69% to "
+         "97%.<br/><br/><b>Price:</b> Trossen Robotics lists $4,999.95; European resellers list "
+         "about &euro;4,000 to &euro;6,100.")
+    line(U, "Terrestrial laser scanner", "FARO", "Focus Premium Max (low mount)", N_ROVER,
+         55000, 42000, 70000, "estimate", "3dscannertech.com",
+         "Same scanner and price basis as on the Spots. Its pose comes from the survey spheres like "
+         "every other scan; the dual-axis compensator corrects its tilt.")
+    line(U, "Scanner plate and bumper", "Various", "Low front plate, contact bumper, wiring", N_ROVER,
+         3000, 2000, 5000, "estimate", "see note",
+         "Custom part: an aluminium plate on the front of the chassis holding the Focus base 0.03 m "
+         "off the floor, with a contact bumper wired to the rover's stop input. Materials plus outside "
+         "fabrication.")
 
 line(S, "Solid-state lidar", "Livox", "Avia", N_AVIA,
      1999, 1570, 2512, "distributor", "robotshop.com",
@@ -183,7 +206,8 @@ today = time.strftime("%Y-%m-%d")
 n_sensors = N_AVIA + N_FARO + N_SPOT
 story += [P("Hangar Scan: bill of materials", H1),
           P(f"{N_SPOT} Boston Dynamics Spot robots carry FARO Focus Premium Max laser scanners on "
-            "the floor. One more Focus hangs under the hangar's existing crane on a telescopic mast. "
+            "the floor. One more Focus hangs under the hangar's existing crane on a telescopic mast" +
+            (", and one rides 0.16 m off the floor on a small rover to scan undersides. " if N_ROVER else ". ") +
             f"{N_AVIA} Livox Avia lidars on the catwalks find the object, and about 140 survey "
             f"spheres on the walls give every scan its pose. {n_sensors} perception sensors in total "
             f"(limit 20). Prices are in USD. They are estimates from public sources, not quotes. "

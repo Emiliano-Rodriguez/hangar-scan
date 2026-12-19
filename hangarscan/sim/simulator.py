@@ -43,7 +43,7 @@ def survey_targets(sys_cfg: dict) -> np.ndarray:
 @dataclass
 class RobotState:
     id: str
-    kind: str                     # "spot" | "crane"
+    kind: str                     # "spot" | "crane" | "rover"
     T: np.ndarray                 # true scanner pose (world <- scanner)
     base: np.ndarray              # spot: x, y, yaw ; crane: x, y, z_tip
     clock: float = 0.0
@@ -83,12 +83,25 @@ class Simulator:
         st.T = self._crane_T(st.base)
         st.path.append((0.0, -12.0, 6.0, 18.5, 0.0))
         self.robots["crane"] = st
+        rv = self.sys["robots"].get("rover", {})
+        for i in range(rv.get("count", 0)):
+            d = rv["dock"]
+            st = RobotState(f"rover{i + 1}", "rover", np.eye(4), np.array([d[0], d[1], math.pi / 2]),
+                            dock=tuple(d))
+            st.T = self._rover_T(st.base)
+            st.path.append((0.0, d[0], d[1], 0.0, math.pi / 2))
+            self.robots[st.id] = st
 
     def _spot_T(self, base, stance="stand"):
         sp = self.sys["robots"]["spot"]
         h = sp["scanner_height_m"] if stance == "stand" else sp["scanner_height_sit_m"]
         roll, pitch = self.rng.normal(0, math.radians(0.4), 2)   # stance is not perfectly level
         return make_T(rot_rpy(roll, pitch, base[2]), [base[0], base[1], h])
+
+    def _rover_T(self, base):
+        rv = self.sys["robots"]["rover"]
+        roll, pitch = self.rng.normal(0, math.radians(0.3), 2)   # floor is not perfectly flat
+        return make_T(rot_rpy(roll, pitch, base[2]), [base[0], base[1], rv["scanner_height_m"]])
 
     def _crane_T(self, base):
         sway = self.rng.normal(0, math.radians(0.02), 2)
@@ -152,6 +165,13 @@ class Simulator:
             # yaw and xy from GraphNav, roll and pitch from the body IMU, each with its own noise
             R = rot_z(dyaw) @ r.T[:3, :3] @ rot_rpy(dtilt[0], dtilt[1], 0.0)
             return make_T(R, r.T[:3, 3] + [dx, dy, self.rng.normal(0, c["height_sigma_m"])])
+        if r.kind == "rover":
+            rv = self.sys["robots"]["rover"]
+            dx, dy = self.rng.normal(0, rv["odometry_sigma_xy_m"], 2)
+            dyaw = math.radians(self.rng.normal(0, rv["odometry_sigma_yaw_deg"]))
+            dtilt = np.radians(self.rng.normal(0, rv["imu_tilt_sigma_deg"], 2))
+            R = rot_z(dyaw) @ r.T[:3, :3] @ rot_rpy(dtilt[0], dtilt[1], 0.0)
+            return make_T(R, r.T[:3, 3] + [dx, dy, self.rng.normal(0, 0.005)])
         R = r.T[:3, :3] @ rot_rpy(*self.rng.normal(0, math.radians(0.05), 3))
         return make_T(R, r.T[:3, 3] + self.rng.normal(0, 0.005, 3))
 
@@ -195,6 +215,51 @@ class Simulator:
         dist = sum(float(np.linalg.norm(b - a)) for a, b in zip(pts[:-1], pts[1:]))
         r.battery -= (dist / sp["speed_mps"] + sp["stand_settle_s"]) / (sp["battery_runtime_min"] * 60)
         return {"distance_m": dist, "clock": r.clock}
+
+    def move_rover(self, rid: str, waypoints: list, reverse_first: bool = False) -> dict:
+        """Drive the underside rover through 2D waypoints (skid steer: turn on the spot, then drive).
+        reverse_first: back straight out to the first waypoint without turning."""
+        r = self.robots[rid]
+        rv = self.sys["robots"]["rover"]
+        pts = [r.base[:2].copy()] + [np.array(w[:2], float) for w in waypoints]
+        r.planned.append([[float(p[0]), float(p[1]), 0.0] for p in pts])
+        yaw = r.base[2]
+        for a, b in zip(pts[:-1], pts[1:]):
+            seg = b - a
+            L = float(np.linalg.norm(seg))
+            if L < 1e-6:
+                continue
+            if reverse_first and a is pts[0]:
+                new_yaw = yaw                      # backing out: keep the heading
+            else:
+                new_yaw = math.atan2(seg[1], seg[0])
+            dyaw = abs((new_yaw - yaw + math.pi) % (2 * math.pi) - math.pi)
+            r.clock += math.degrees(dyaw) / rv["yaw_rate_dps"]
+            for f in np.linspace(0, 1, max(2, int(math.degrees(dyaw) / 10) + 1)):
+                self._audit_rover(r, a, yaw + f * ((new_yaw - yaw + math.pi) % (2 * math.pi) - math.pi))
+            yaw = new_yaw
+            nstep = max(1, int(L / 0.1))
+            for k in range(1, nstep + 1):
+                p = a + seg * k / nstep
+                r.clock += L / nstep / rv["speed_mps"]
+                r.path.append((r.clock, float(p[0]), float(p[1]), 0.0, yaw))
+                self._audit_rover(r, p, yaw)
+        end = pts[-1] + self.rng.normal(0, 0.02, 2)
+        yaw += math.radians(self.rng.normal(0, 0.5))
+        r.base = np.array([end[0], end[1], yaw])
+        r.clock += rv["settle_s"]
+        r.T = self._rover_T(r.base)
+        r.path.append((r.clock, float(end[0]), float(end[1]), 0.0, yaw))
+        return {"distance_m": sum(float(np.linalg.norm(b - a)) for a, b in zip(pts[:-1], pts[1:])),
+                "clock": r.clock}
+
+    def wait_until(self, rid: str, t: float) -> float:
+        """Hold a robot (parked) until simulated time t."""
+        r = self.robots[rid]
+        if t > r.clock:
+            r.clock = float(t)
+            r.path.append((r.clock, float(r.base[0]), float(r.base[1]), 0.0, float(r.base[2])))
+        return r.clock
 
     def dock_and_charge(self, rid: str):
         r = self.robots[rid]
@@ -246,6 +311,13 @@ class Simulator:
         half = np.array([sp["body_length_m"] / 2, sp["body_width_m"] / 2, 0.6])
         T = make_T(rot_z(yaw), [p[0], p[1], 0.15 + 0.6])
         self._audit(r, T, half, "Spot body + FARO Trek")
+
+    def _audit_rover(self, r, p, yaw):
+        rv = self.sys["robots"]["rover"]
+        half = np.array([rv["length_m"] / 2, rv["width_m"] / 2, rv["height_m"] / 2 - 0.01])
+        back = rv["scanner_offset_m"] * np.array([math.cos(yaw), math.sin(yaw)])
+        T = make_T(rot_z(yaw), [p[0] - back[0], p[1] - back[1], rv["height_m"] / 2 + 0.02])
+        self._audit(r, T, half, "rover + FARO")
 
     def _audit_crane(self, r, p):
         top = self.sys["hangar"]["crane"]["runway_z"] - 0.2
@@ -344,7 +416,7 @@ class Simulator:
 
     def _audit_robot_pairs(self, min_sep=1.0):
         """Time-synced check of every pair of mobile robots' true trajectories."""
-        spots = [r for r in self.robots.values() if r.kind == "spot"]
+        spots = [r for r in self.robots.values() if r.kind in ("spot", "rover")]
         tmax = max(r.clock for r in self.robots.values())
         ts = np.arange(0.0, tmax, 0.5)
         tr = {}

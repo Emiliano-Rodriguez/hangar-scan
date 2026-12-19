@@ -10,7 +10,7 @@ import multiprocessing as mp
 import traceback
 
 ALLOWED = {"public_config", "search_scan", "pose_prior", "clock", "battery", "move_spot",
-           "dock_and_charge", "move_crane", "tls_scan", "record_estimate", "finish"}
+           "dock_and_charge", "move_crane", "move_rover", "wait_until", "tls_scan", "record_estimate", "finish"}
 
 
 def _serve(conn, args):
