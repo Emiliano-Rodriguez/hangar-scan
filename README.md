@@ -10,8 +10,8 @@ the noise is set worse than the datasheet's best case.
 https://github.com/user-attachments/assets/682dcc72-33aa-4e7f-99dd-689323e940ba
 
 The web app replaying the 787 run at 100×: the catwalk lidars find the aircraft, then two Spots and the
-crane mast scan it (96.9% of the surface within 3 mm, 1.04 h simulated, 0 collisions). The same clip is in
-`docs/demo.mp4`.
+crane mast scan it (this clip is an earlier run of the same system: 96.9% within 3 mm, 1.04 h simulated,
+0 collisions; the final code scores 97.2%, see Results). The same clip is in `docs/demo.mp4`.
 
 ## The hard boundary: no object STL in autonomy
 
@@ -107,21 +107,54 @@ That is 9 perception sensors out of the 20 allowed. Sensor specs and datasheet l
    to 4 mm voxels and spilled to disk in 8 m tiles. The final merge averages voxels across scans,
    tile by tile, so memory stays bounded.
 
-## Results so far (self-check against the object STL; see `hangarscan/scoring/`)
+## Results (self-check against the object STL; see `hangarscan/scoring/`)
+
+Final code on `main`. Every run has 0 collisions.
 
 | Object | Within 3 mm | RMS | Sim time | Notes |
 |---|---|---|---|---|
-| Boeing 787-10 (GMR sample) | 96.9 % | 1.8 mm | 1.04 h | 2 Spots + crane, 0 collisions; with 4 Spots 97.8 %, 1.03 h; GMR's sample: 0.13 % |
-| Wing section on stands | 98.7 % | 1.3 mm | 0.16 h | undersides 98.4 % |
-| Vehicle, 0.35 m clearance | 77.2 % | 1.7 mm | 0.19 h | tops 99.7 %, sides 97.8 %; the underside is not reachable |
-| Small bracket (0.4 m, corner) | 64.9 % | 1.1 mm | 0.16 h | found by the TLS sweep; its bottom rests on the floor |
-| 787 turned 188 deg, shifted (< 2 m from a wall) | 97.0 % | 1.7 mm | 1.04 h | unfamiliar layout test |
-| 15 m launch stage under the crane's parking spot | 94.2 % | | 0.20 h | crane parks above it |
-| 30 m pipe on saddles, at 23 deg | 92.7 % | | 0.17 h | |
-| Generator unit 3.3 m from the east wall, under catwalks | 76.1 % | | 0.14 h | 12.5 % of its surface rests on the floor |
-| Small part on a cart, north-west corner | 69.1 % | | 0.10 h | plate underside at 0.42 m is below any scanner |
+| Boeing 787-10 (GMR sample) | 97.2 % | 1.8 mm | 1.11 h | 2 Spots + crane; GMR's sample PLY: 0.13 % |
+| 787 turned 188 deg, shifted (< 2 m from a wall) | 97.0 % | 1.7 mm | 1.04 h | unfamiliar layout test (run on the code before the tilt-prior change) |
+| Wing section on stands | 98.7 % | 1.3 mm | 0.20 h | |
+| 15 m launch stage under the crane's parking spot | 94.3 % | 1.8 mm | 0.17 h | crane parks above it |
+| 30 m pipe on saddles, at 23 deg | 92.7 % | | 0.17 h | (run on the code before the tilt-prior change) |
+| Vehicle, 0.35 m clearance | 77.5 % | 1.6 mm | 0.11 h | the underside is out of reach |
+| Generator unit 3.3 m from the east wall | 76.6 % | 1.3 mm | 0.12 h | 12.4 % of its surface rests on the floor |
+| `test_part.stl` (GMR) | 73.8 % | 1.4 mm | 0.10 h | undersides at 0.4–1.3 m |
+| Small part on a cart, north-west corner | 68.8 % | 1.2 mm | 0.11 h | cart deck underside at 0.42 m |
+| Small bracket (0.4 m, corner) | 65.6 % | 1.0 mm | 0.08 h | 25 % of its surface rests on the floor |
 
-Layout tests are built by `tools/make_test_objects.py`. All runs above have 0 collisions.
+Layout tests are built by `tools/make_test_objects.py`.
+
+### Limits: where the missing coverage is
+
+`python -m hangarscan.scoring.missing_classes <object.stl> <scan.ply>` sorts every surface sample
+that is more than 3 mm from the cloud. Share of each object's total surface:
+
+| Object | Covered | Rests on the floor | Underside 0–0.4 m above floor | Underside 0.4–1 m | Underside > 1 m | Narrow gap (< 0.5 m) | Other |
+|---|---|---|---|---|---|---|---|
+| Vehicle | 77.5 % | 0.4 % | 21.0 % | 0.0 % | 0.0 % | 0.1 % | 0.9 % |
+| Generator near wall | 76.8 % | 12.4 % | 0.0 % | 5.2 % | 0.0 % | 4.0 % | 1.6 % |
+| `test_part.stl` | 73.5 % | 0.0 % | 0.0 % | 15.5 % | 6.7 % | 2.2 % | 2.2 % |
+| Cart, corner | 68.8 % | 0.9 % | 0.0 % | 28.4 % | 0.0 % | 0.0 % | 1.9 % |
+| Small bracket | 65.9 % | 25.1 % | 0.9 % | 0.0 % | 0.0 % | 1.0 % | 7.1 % |
+| Launch stage | 94.2 % | 0.2 % | 0.0 % | 0.0 % | 5.4 % | 0.0 % | 0.2 % |
+
+- **Faces resting on the floor cannot be scanned by any sensor.** They cap the bracket at about 75 %
+  and the generator at about 88 %.
+- **Undersides are the rest.** A sitting Spot holds the scanner at 0.65 m, so a face that looks down
+  from 0.4–1.3 m is seen edge-on or not at all. The vehicle's 0.35 m clearance would need a crawler.
+- **Planning losses are small:** "other" is 0.2–7 % per object.
+
+## Tested, not shipped: underside rover
+
+Branch [`rover`](https://github.com/Emiliano-Rodriguez/hangar-scan/tree/rover) adds an AgileX Scout Mini
+carrying a fourth FARO with its scanner 0.16 m off the floor. It runs after the Spots dock and scans
+undersides from below. On the corner cart it raised coverage within 3 mm from 68.8 % to 98.0 %
+(test_part 73.8 % to 87.5 %, launch stage 94.3 % to 99.6 %). It is not merged because it did not pass
+our merge rule: Spot 1 passed within 1 m of the parked rover at the start of three runs, the rover
+touched the generator near the wall twice, and the wing, vehicle and bracket scored slightly lower. Its
+787 runs were not finished by the submission cutoff.
 
 ## Robot and sensor models (viewer)
 
@@ -148,15 +181,21 @@ Layout tests are built by `tools/make_test_objects.py`. All runs above have 0 co
 
 ## Assumptions
 
-- **The hangar crane is available.** The brief does not say whether the system may use the overhead
-  crane, and GMR had not answered by submission time. The design assumes it is usable as installed
-  equipment. Without it, the mast scanner drops out, and the tops the Spots cannot see from the floor go unscanned.
-- **The crane mast is a catalogue mast mounted upside down.** The Will-Burt Clark series electric
-  locking mast is a real product. Hanging it under the trolley on a fabricated adapter is the one custom
-  part of the system, and the vendor would have to rate the mast for that (see `docs/BOM.pdf`).
+- **The hangar crane is free to use.** The brief does not say whether the system may use the overhead
+  crane, and GMR had not answered by submission time. The design assumes it is available and free to use
+  as installed equipment; its price is not in the BOM. Without it, the mast scanner drops out, and the tops the Spots cannot see from the floor go unscanned.
+- **The crane mast mount is custom-built.** The mast itself is a catalogue product (Will-Burt Clark
+  series electric locking mast). Hanging it upside down under the trolley on a fabricated adapter, with a
+  cable reel and a load test, is the one custom-built part of the system, and the vendor would have to
+  rate the mast for that (see `docs/BOM.pdf`).
 - **No ground-truth poses reach the autonomy.** Every scanner pose in the PLY comes from that scan's
   survey spheres (at least 4). The prior only seeds the sphere matching, and it carries explicit sensor
   noise (`config/sensors.yaml`, `bd_spot_stereo`).
+- **Where Spot's tilt estimate comes from.** Roll and pitch in Spot's prior come from its body IMU,
+  simulated with 0.5° of error (`imu_tilt_sigma_deg`). Before the sphere fit, the autonomy replaces them
+  with the tilt the FARO's dual-axis compensator reports with every scan (19″, simulated with noise;
+  `level_prior` in `hangarscan/autonomy/localization.py`). Yaw and position come from GraphNav odometry
+  (5 cm, 1°).
 
 ## Licence
 
@@ -164,4 +203,4 @@ All rights reserved; GMR may clone, run and evaluate it for the challenge. See `
 
 ## Status
 
-MVP, with the demo video and an on/off public link. Still open: possibly an under-vehicle sensor for low-clearance undersides.
+Submitted. The underside rover is on its own branch (see above).
