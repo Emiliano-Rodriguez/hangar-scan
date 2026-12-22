@@ -1,0 +1,23 @@
+# Backstage catalog entry. Backstage's GitHub discovery reads this file from the
+# default branch; the API, system and owner it names are defined in the portal.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: hangar-scan
+  title: Hangar Scan
+  description: Autonomous multi-robot scanning of an aircraft hangar, in simulation; outputs one stitched point cloud.
+  tags: [python, fastapi, robotics, simulation]
+  annotations:
+    github.com/project-slug: Emiliano-Rodriguez/hangar-scan
+  links:
+    - url: https://github.com/Emiliano-Rodriguez/hangar-scan
+      title: Repository
+spec:
+  type: service
+  lifecycle: experimental
+  owner: group:digital-twin-team
+  system: robotics-twin-platform
+  providesApis:
+    - hangar-scan-api
+  dependsOn:
+    - resource:twin-telemetry
